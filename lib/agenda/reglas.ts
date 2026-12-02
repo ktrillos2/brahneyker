@@ -1,0 +1,143 @@
+// Pure scheduling rules of the WhatsApp agenda (no database), shared by the API and its tests.
+// The salon works in Colombia (UTC-5, no daylight saving time).
+
+export const OPENING_MINUTES = 8 * 60
+export const CLOSING_MINUTES = 19 * 60 // appointments must end by 7:00 p.m.
+export const SLOT_STEP_MINUTES = 30
+export const MIN_LEAD_MINUTES = 60 // earliest bookable start from now, so the 30-minute reminder makes sense
+export const MAX_DAYS_AHEAD = 60
+export const ALLOWED_DURATIONS = [30, 60, 90, 120, 150, 180, 210, 240] as const
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+// Reminder and cancellation windows, relative to the appointment start.
+export const DAY_REMINDER_BEFORE = 24 * HOUR
+export const DAY_REMINDER_LATEST_BEFORE = 2 * HOUR
+export const DAY_REMINDER_MIN_BOOKED_BEFORE = 23 * HOUR // booked later than this: the booking confirmation is enough
+export const SHORT_REMINDER_BEFORE = 30 * MINUTE
+export const SHORT_REMINDER_LATEST_BEFORE = 20 * MINUTE
+export const CANCEL_UNCONFIRMED_BEFORE = 15 * MINUTE // 15 minutes after the 30-minute reminder
+export const RATING_AFTER_END = 30 * MINUTE
+export const RATING_LATEST_AFTER_END = 6 * HOUR
+export const CONFIRMATION_MAX_AGE = 7 * 24 * HOUR
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+export const isDate = (v: unknown): v is string => typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+export const isTime = (v: unknown): v is string => typeof v === "string" && TIME.test(v)
+
+export const timeToMinutes = (time: string) => {
+    const [h, m] = time.split(":").map(Number)
+    return h * 60 + m
+}
+export const minutesToTime = (minutes: number) =>
+    `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+
+// Epoch milliseconds of a Bogotá local date and time.
+export const startEpoch = (date: string, time: string) => Date.parse(`${date}T${time}:00-05:00`)
+
+export const bogotaDate = (epoch: number) => new Date(epoch - 5 * HOUR).toISOString().slice(0, 10)
+
+export function addDays(date: string, days: number) {
+    const d = new Date(`${date}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + days)
+    return d.toISOString().slice(0, 10)
+}
+
+export const isAllowedDuration = (v: unknown): v is number =>
+    typeof v === "number" && (ALLOWED_DURATIONS as readonly number[]).includes(v)
+
+// Colombian numbers are stored with their country code (+57...). Returns "" when it is not a phone number.
+export function normalizePhone(raw: unknown) {
+    const digits = String(raw ?? "").replace(/\D/g, "")
+    if (/^3\d{9}$/.test(digits)) return `+57${digits}`
+    if (digits.length >= 8 && digits.length <= 15) return `+${digits}`
+    return ""
+}
+
+export interface BusyBlock { stylist: string; time: string; duration: number | null }
+
+const overlaps = (aStart: number, aEnd: number, bStart: number, bEnd: number) => Math.max(aStart, bStart) < Math.min(aEnd, bEnd)
+
+// Stylists free for [start, start + duration) given the day's non-cancelled appointments.
+export function freeStylists(stylists: string[], busy: BusyBlock[], startMinutes: number, duration: number) {
+    const end = startMinutes + duration
+    return stylists.filter((s) => !busy.some((b) => {
+        if (b.stylist !== s) return false
+        const bStart = timeToMinutes(b.time)
+        return overlaps(startMinutes, end, bStart, bStart + (b.duration || 60))
+    }))
+}
+
+export interface Slot { time: string; stylists: string[] }
+
+// Free start times of one day for a service, every 30 minutes, inside opening hours and after the minimum lead time.
+export function daySlots(date: string, duration: number, stylists: string[], busy: BusyBlock[], nowMs: number): Slot[] {
+    const slots: Slot[] = []
+    for (let start = OPENING_MINUTES; start + duration <= CLOSING_MINUTES; start += SLOT_STEP_MINUTES) {
+        const time = minutesToTime(start)
+        if (startEpoch(date, time) < nowMs + MIN_LEAD_MINUTES * MINUTE) continue
+        const free = freeStylists(stylists, busy, start, duration)
+        if (free.length) slots.push({ time, stylists: free })
+    }
+    return slots
+}
+
+// Why a requested start cannot be booked, or null if the time itself is acceptable.
+export function startProblem(date: string, time: string, duration: number, nowMs: number): string | null {
+    if (!isDate(date) || !isTime(time)) return "Fecha u hora no válida."
+    const start = timeToMinutes(time)
+    if (start % SLOT_STEP_MINUTES !== 0) return "Las citas empiezan en punto o a la media hora."
+    if (start < OPENING_MINUTES || start + duration > CLOSING_MINUTES) return "El horario de atención es de 8:00 a.m. a 7:00 p.m."
+    const epoch = startEpoch(date, time)
+    if (epoch < nowMs + MIN_LEAD_MINUTES * MINUTE) return "Ese horario ya no se puede agendar."
+    if (epoch > nowMs + MAX_DAYS_AHEAD * 24 * HOUR) return `Solo se agenda hasta ${MAX_DAYS_AHEAD} días adelante.`
+    return null
+}
+
+export type TaskKind = "confirmacion" | "recordatorio_dia" | "recordatorio_30" | "calificacion"
+
+export interface AgendaAppointment {
+    date: string
+    time: string
+    duration: number | null
+    status: string
+    source: string | null
+    createdAt: string | null
+    confirmationSentAt: string | null
+    reminderDaySentAt: string | null
+    reminder30SentAt: string | null
+    ratingSentAt: string | null
+}
+
+// SQLite CURRENT_TIMESTAMP is "YYYY-MM-DD HH:MM:SS" in UTC; ISO strings parse as they are.
+export function parseStored(v: string | null) {
+    if (!v) return NaN
+    return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v) ? `${v.replace(" ", "T")}Z` : v)
+}
+
+// Which WhatsApp messages are due now for an appointment that has reminders turned on.
+export function dueTasks(a: AgendaAppointment, nowMs: number): TaskKind[] {
+    if (a.status === "cancelada") return []
+    const start = startEpoch(a.date, a.time)
+    const end = start + (a.duration || 60) * MINUTE
+    const created = parseStored(a.createdAt)
+    const due: TaskKind[] = []
+    if (!a.confirmationSentAt && nowMs < start - SHORT_REMINDER_BEFORE && !(nowMs - created > CONFIRMATION_MAX_AGE)) due.push("confirmacion")
+    if (!a.reminderDaySentAt && nowMs >= start - DAY_REMINDER_BEFORE && nowMs < start - DAY_REMINDER_LATEST_BEFORE && created <= start - DAY_REMINDER_MIN_BOOKED_BEFORE) due.push("recordatorio_dia")
+    if (!a.reminder30SentAt && nowMs >= start - SHORT_REMINDER_BEFORE && nowMs < start - SHORT_REMINDER_LATEST_BEFORE) due.push("recordatorio_30")
+    if (!a.ratingSentAt && nowMs >= end + RATING_AFTER_END && nowMs < end + RATING_LATEST_AFTER_END) due.push("calificacion")
+    return due
+}
+
+// Pending appointments that got the 30-minute reminder and were never confirmed are cancelled 15 minutes before.
+export const shouldCancelUnconfirmed = (a: AgendaAppointment & { clientConfirmedAt: string | null }, nowMs: number) =>
+    a.status === "pendiente" && !a.clientConfirmedAt && !!a.reminder30SentAt && nowMs >= startEpoch(a.date, a.time) - CANCEL_UNCONFIRMED_BEFORE
+
+export function durationLabel(minutes: number) {
+    const h = Math.floor(minutes / 60), m = minutes % 60
+    if (!h) return `${m} min`
+    return m ? `${h} h ${m} min` : `${h} h`
+}

@@ -1,17 +1,40 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { appointments } from "@/lib/schema"
-import { eq, desc, and } from "drizzle-orm"
+import { appointments, services } from "@/lib/schema"
+import { eq, desc, and, ne } from "drizzle-orm"
 import { verifySession } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
+import { ensureAgendaSchema } from "@/lib/agenda/setup"
+import { normalizePhone } from "@/lib/agenda/reglas"
 
 export async function getAppointments() {
     // Public access for now to let anyone view? No, usually admin only.
     // But maybe for checking availability?
     // Let's assume admin only for full list management.
     await verifySession()
+    await ensureAgendaSchema()
     return await db.select().from(appointments).orderBy(desc(appointments.createdAt))
+}
+
+// Client and service fields of the form. With a WhatsApp number the client gets the confirmation and reminders.
+async function clientFields(data: any) {
+    const rawPhone = String(data.clientPhone ?? "").trim()
+    const clientPhone = rawPhone ? normalizePhone(rawPhone) : null
+    if (rawPhone && !clientPhone) return { error: "El número de WhatsApp no es válido" }
+    const clientName = String(data.clientName ?? "").trim().slice(0, 120) || null
+    const serviceId = String(data.serviceId ?? "").trim() || null
+    const service = serviceId ? await db.select().from(services).where(eq(services.id, serviceId)).get() : null
+    if (serviceId && !service) return { error: "El servicio ya no existe" }
+    return {
+        fields: {
+            clientName,
+            clientPhone,
+            serviceId: service?.id ?? null,
+            ...(service ? { serviceType: service.name, serviceDetail: service.name } : {}),
+            whatsappReminders: !!clientPhone,
+        },
+    }
 }
 
 const timeToMinutes = (time: string) => {
@@ -23,10 +46,14 @@ export async function createAppointment(data: any) {
     await verifySession()
 
     try {
+        await ensureAgendaSchema()
+        const client = await clientFields(data)
+        if (client.error) return { error: client.error }
         const existingAppointments = await db.select().from(appointments).where(
             and(
                 eq(appointments.date, data.date),
-                eq(appointments.stylist, data.stylist)
+                eq(appointments.stylist, data.stylist),
+                ne(appointments.status, "cancelada")
             )
         )
 
@@ -51,6 +78,8 @@ export async function createAppointment(data: any) {
             details: data.details,
             stylist: data.stylist,
             status: "pendiente",
+            source: "admin",
+            ...client.fields,
         })
         revalidatePath("/admin/dashboard/citas")
         return { success: true }
@@ -64,10 +93,16 @@ export async function updateAppointment(id: string, data: any) {
     await verifySession()
 
     try {
+        await ensureAgendaSchema()
+        const client = await clientFields(data)
+        if (client.error) return { error: client.error }
+        const current = await db.select().from(appointments).where(eq(appointments.id, id)).get()
+        if (!current) return { error: "Cita no encontrada" }
         const existingAppointments = await db.select().from(appointments).where(
             and(
                 eq(appointments.date, data.date),
-                eq(appointments.stylist, data.stylist)
+                eq(appointments.stylist, data.stylist),
+                ne(appointments.status, "cancelada")
             )
         )
 
@@ -92,7 +127,12 @@ export async function updateAppointment(id: string, data: any) {
             details: data.details,
             stylist: data.stylist,
             // Status update might be separate or part of this
-            ...(data.status ? { status: data.status } : {})
+            ...(data.status ? { status: data.status } : {}),
+            ...client.fields,
+            // A new date, time or number starts the WhatsApp messages over (confirmation and reminders).
+            ...(current.date !== data.date || current.time !== data.time || current.clientPhone !== client.fields!.clientPhone
+                ? { confirmationSentAt: null, reminderDaySentAt: null, reminder30SentAt: null, ratingSentAt: null, clientConfirmedAt: null }
+                : {}),
         }).where(eq(appointments.id, id))
         revalidatePath("/admin/dashboard/citas")
         return { success: true }
