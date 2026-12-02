@@ -29,7 +29,8 @@ export function publicAppointment(a: Appointment) {
         fecha: a.date,
         hora: a.time,
         duracion: a.duration || 60,
-        servicio: a.serviceDetail || a.serviceType || a.details,
+        // The notes (details) are internal and never reported as the service.
+        servicio: a.serviceDetail || a.serviceType || "Cita",
         estilista: a.stylist,
         estado: a.status,
         nombre: a.clientName,

@@ -22,7 +22,6 @@ export const SHORT_REMINDER_LATEST_BEFORE = 20 * MINUTE
 export const CANCEL_UNCONFIRMED_BEFORE = 15 * MINUTE // 15 minutes after the 30-minute reminder
 export const RATING_AFTER_END = 30 * MINUTE
 export const RATING_LATEST_AFTER_END = 6 * HOUR
-export const CONFIRMATION_MAX_AGE = 7 * 24 * HOUR
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -133,7 +132,7 @@ export function dueTasks(a: AgendaAppointment, nowMs: number): TaskKind[] {
     const end = start + (a.duration || 60) * MINUTE
     const created = parseStored(a.createdAt)
     const due: TaskKind[] = []
-    if (!a.confirmationSentAt && nowMs < start - SHORT_REMINDER_BEFORE && !(nowMs - created > CONFIRMATION_MAX_AGE)) due.push("confirmacion")
+    if (!a.confirmationSentAt && nowMs < start - SHORT_REMINDER_BEFORE) due.push("confirmacion")
     if (!a.reminderDaySentAt && nowMs >= start - DAY_REMINDER_BEFORE && nowMs < start - DAY_REMINDER_LATEST_BEFORE && created <= start - DAY_REMINDER_MIN_BOOKED_BEFORE) due.push("recordatorio_dia")
     if (!a.reminder30SentAt && nowMs >= start - SHORT_REMINDER_BEFORE && nowMs < start - SHORT_REMINDER_LATEST_BEFORE) due.push("recordatorio_30")
     if (!a.ratingSentAt && nowMs >= end + RATING_AFTER_END && nowMs < end + RATING_LATEST_AFTER_END) due.push("calificacion")

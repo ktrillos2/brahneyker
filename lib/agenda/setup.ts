@@ -31,11 +31,16 @@ export function ensureAgendaSchema() {
             sort_order integer DEFAULT 0 NOT NULL,
             created_at text DEFAULT (CURRENT_TIMESTAMP)
         )`)
-        // Only on an empty catalog: once the owner edits or deletes services, nothing is added back.
-        const [{ total }] = await db.all<{ total: number }>(sql`SELECT count(*) AS total FROM services`)
-        if (Number(total) === 0) {
-            for (const [i, name] of STARTER_SERVICES.entries()) {
-                await db.run(sql`INSERT OR IGNORE INTO services (id, name, duration_minutes, sort_order) VALUES (${crypto.randomUUID()}, ${name}, ${DEFAULT_SERVICE_MINUTES}, ${i + 1})`)
+        // The starter services are added once per database, with a persistent marker: if the owner later deletes
+        // every service, an empty catalog stays empty.
+        await db.run(sql`CREATE TABLE IF NOT EXISTS agenda_settings (key text PRIMARY KEY NOT NULL, value text NOT NULL)`)
+        const marker = await db.run(sql`INSERT OR IGNORE INTO agenda_settings (key, value) VALUES ('starter_services', ${new Date().toISOString()})`)
+        if (marker.rowsAffected > 0) {
+            const [{ total }] = await db.all<{ total: number }>(sql`SELECT count(*) AS total FROM services`)
+            if (Number(total) === 0) {
+                for (const [i, name] of STARTER_SERVICES.entries()) {
+                    await db.run(sql`INSERT OR IGNORE INTO services (id, name, duration_minutes, sort_order) VALUES (${crypto.randomUUID()}, ${name}, ${DEFAULT_SERVICE_MINUTES}, ${i + 1})`)
+                }
             }
         }
         await db.run(sql`CREATE TABLE IF NOT EXISTS client_feedback (
