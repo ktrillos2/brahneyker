@@ -17,24 +17,26 @@ export async function getAppointments() {
     return await db.select().from(appointments).orderBy(desc(appointments.createdAt))
 }
 
+type CurrentAppointment = { serviceId: string | null } | undefined
+
 // Client and service fields of the form. With a WhatsApp number the client gets the confirmation and reminders.
-async function clientFields(data: any) {
+// Editing an appointment whose service was later deleted keeps its saved service name.
+async function clientFields(data: any, current?: CurrentAppointment) {
     const rawPhone = String(data.clientPhone ?? "").trim()
     const clientPhone = rawPhone ? normalizePhone(rawPhone) : null
     if (rawPhone && !clientPhone) return { error: "El número de WhatsApp no es válido" }
     const clientName = String(data.clientName ?? "").trim().slice(0, 120) || null
     const serviceId = String(data.serviceId ?? "").trim() || null
     const service = serviceId ? await db.select().from(services).where(eq(services.id, serviceId)).get() : null
-    if (serviceId && !service) return { error: "El servicio ya no existe" }
-    return {
-        fields: {
-            clientName,
-            clientPhone,
-            serviceId: service?.id ?? null,
-            ...(service ? { serviceType: service.name, serviceDetail: service.name } : {}),
-            whatsappReminders: !!clientPhone,
-        },
-    }
+    const keepsDeletedService = !!serviceId && !service && serviceId === current?.serviceId
+    if (serviceId && !service && !keepsDeletedService) return { error: "El servicio ya no existe" }
+    const serviceFields = service
+        ? { serviceId: service.id, serviceType: service.name, serviceDetail: service.name }
+        : keepsDeletedService
+            ? {}
+            // Removing a catalog service also clears its name, so the bot no longer reports it.
+            : { serviceId: null, ...(current?.serviceId ? { serviceType: null, serviceDetail: null } : {}) }
+    return { fields: { clientName, clientPhone, ...serviceFields, whatsappReminders: !!clientPhone } }
 }
 
 const timeToMinutes = (time: string) => {
@@ -94,10 +96,10 @@ export async function updateAppointment(id: string, data: any) {
 
     try {
         await ensureAgendaSchema()
-        const client = await clientFields(data)
-        if (client.error) return { error: client.error }
         const current = await db.select().from(appointments).where(eq(appointments.id, id)).get()
         if (!current) return { error: "Cita no encontrada" }
+        const client = await clientFields(data, current)
+        if (client.error) return { error: client.error }
         const existingAppointments = await db.select().from(appointments).where(
             and(
                 eq(appointments.date, data.date),
@@ -131,7 +133,11 @@ export async function updateAppointment(id: string, data: any) {
             ...client.fields,
             // A new date, time or number starts the WhatsApp messages over (confirmation and reminders).
             ...(current.date !== data.date || current.time !== data.time || current.clientPhone !== client.fields!.clientPhone
-                ? { confirmationSentAt: null, reminderDaySentAt: null, reminder30SentAt: null, ratingSentAt: null, clientConfirmedAt: null }
+                ? {
+                    confirmationSentAt: null, reminderDaySentAt: null, reminder30SentAt: null, ratingSentAt: null, clientConfirmedAt: null,
+                    // A client confirmation was for the old time: the new one has to be confirmed again.
+                    ...(current.status === "confirmada" && (!data.status || data.status === current.status) ? { status: "pendiente" } : {}),
+                }
                 : {}),
         }).where(eq(appointments.id, id))
         revalidatePath("/admin/dashboard/citas")

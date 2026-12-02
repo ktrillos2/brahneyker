@@ -27,7 +27,12 @@ export const CONFIRMATION_MAX_AGE = 7 * 24 * HOUR
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
 
-export const isDate = (v: unknown): v is string => typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+// The date must exist: 2026-02-30 is rejected instead of being read as March 2.
+export const isDate = (v: unknown): v is string => {
+    if (typeof v !== "string" || !DATE.test(v)) return false
+    const parsed = new Date(`${v}T00:00:00Z`)
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v
+}
 export const isTime = (v: unknown): v is string => typeof v === "string" && TIME.test(v)
 
 export const timeToMinutes = (time: string) => {
@@ -95,7 +100,8 @@ export function startProblem(date: string, time: string, duration: number, nowMs
     if (start < OPENING_MINUTES || start + duration > CLOSING_MINUTES) return "El horario de atención es de 8:00 a.m. a 7:00 p.m."
     const epoch = startEpoch(date, time)
     if (epoch < nowMs + MIN_LEAD_MINUTES * MINUTE) return "Ese horario ya no se puede agendar."
-    if (epoch > nowMs + MAX_DAYS_AHEAD * 24 * HOUR) return `Solo se agenda hasta ${MAX_DAYS_AHEAD} días adelante.`
+    // Same calendar-day limit as the availability shown to the client.
+    if (date > addDays(bogotaDate(nowMs), MAX_DAYS_AHEAD)) return `Solo se agenda hasta ${MAX_DAYS_AHEAD} días adelante.`
     return null
 }
 

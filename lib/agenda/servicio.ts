@@ -1,6 +1,6 @@
 import { db } from "@/lib/db"
 import { appointments, clientFeedback, services } from "@/lib/schema"
-import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { getActiveEmployeeNames } from "@/lib/employees"
 import { ensureAgendaSchema } from "./setup"
 import {
@@ -209,8 +209,11 @@ export async function runDueTasks(params: { phones?: string[] | null; nowMs?: nu
     const tomorrow = addDays(bogotaDate(nowMs), 2)
     const rows = await db.select().from(appointments).where(and(
         eq(appointments.whatsappReminders, true),
-        gte(appointments.date, yesterday),
-        sql`${appointments.date} <= ${tomorrow}`,
+        // Reminders and ratings only concern nearby days; a pending confirmation can be for any future date.
+        or(
+            and(gte(appointments.date, yesterday), sql`${appointments.date} <= ${tomorrow}`),
+            and(isNull(appointments.confirmationSentAt), gte(appointments.date, bogotaDate(nowMs))),
+        ),
         sql`${appointments.clientPhone} IS NOT NULL`,
         ...(phones ? [inArray(appointments.clientPhone, phones)] : []),
     ))

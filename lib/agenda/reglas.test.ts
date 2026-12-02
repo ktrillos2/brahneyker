@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { daySlots, dueTasks, freeStylists, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, type AgendaAppointment } from "./reglas.ts"
+import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, type AgendaAppointment } from "./reglas.ts"
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -79,4 +79,15 @@ test("the rating goes 30 minutes after the appointment ends, never for a cancell
 test("appointments made in the panel get a confirmation message", () => {
     const now = startEpoch("2026-12-05", "09:00")
     assert.deepEqual(dueTasks(base({ source: "admin", confirmationSentAt: null, createdAt: "2026-12-05 13:59:00" }), now), ["confirmacion"])
+})
+
+test("dates that do not exist are rejected", () => {
+    assert.equal(isDate("2026-02-30"), false)
+    assert.equal(isDate("2026-02-28"), true)
+})
+
+test("the last bookable day accepts any hour, like the availability shown", () => {
+    const now = startEpoch("2026-12-10", "08:00")
+    assert.equal(startProblem(addDays("2026-12-10", 60), "17:00", 60, now), null)
+    assert.match(startProblem(addDays("2026-12-10", 61), "09:00", 60, now)!, /60 días/)
 })
