@@ -6,6 +6,8 @@ export const CLOSING_MINUTES = 19 * 60 // appointments must end by 7:00 p.m.
 export const SLOT_STEP_MINUTES = 30
 export const MIN_LEAD_MINUTES = 60 // earliest bookable start from now, so the 30-minute reminder makes sense
 export const MAX_DAYS_AHEAD = 60
+// Until the owner gives each service its own duration, new services last 2 hours.
+export const DEFAULT_SERVICE_MINUTES = 120
 export const ALLOWED_DURATIONS = [30, 60, 90, 120, 150, 180, 210, 240] as const
 
 const MINUTE = 60_000

@@ -6,7 +6,7 @@ import { Check, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { createService, deleteService, updateService } from "@/app/actions/services"
-import { ALLOWED_DURATIONS, durationLabel } from "@/lib/agenda/reglas"
+import { ALLOWED_DURATIONS, DEFAULT_SERVICE_MINUTES, durationLabel } from "@/lib/agenda/reglas"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -18,7 +18,6 @@ interface Service {
     active: boolean
 }
 
-const DEFAULT_DURATION = 60
 
 function DurationSelect({ value, onChange, disabled, id }: { value: number; onChange: (v: number) => void; disabled?: boolean; id?: string }) {
     return (
@@ -38,7 +37,7 @@ function DurationSelect({ value, onChange, disabled, id }: { value: number; onCh
 export function ServicesManager({ services }: { services: Service[] }) {
     const router = useRouter()
     const [newName, setNewName] = useState("")
-    const [newDuration, setNewDuration] = useState(DEFAULT_DURATION)
+    const [newDuration, setNewDuration] = useState(DEFAULT_SERVICE_MINUTES)
     const [editing, setEditing] = useState<{ id: string; name: string; duration: number } | null>(null)
     const [busy, setBusy] = useState(false)
 
@@ -70,7 +69,7 @@ export function ServicesManager({ services }: { services: Service[] }) {
         }
         if (await run(() => createService(newName, newDuration), "Servicio agregado")) {
             setNewName("")
-            setNewDuration(DEFAULT_DURATION)
+            setNewDuration(DEFAULT_SERVICE_MINUTES)
         }
     }
 

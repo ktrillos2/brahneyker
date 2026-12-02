@@ -1,5 +1,6 @@
 import { db } from "@/lib/db"
 import { sql } from "drizzle-orm"
+import { DEFAULT_SERVICE_MINUTES } from "@/lib/agenda/reglas"
 
 // New appointment columns of the WhatsApp agenda, added to the production table on first use
 // (same approach as lib/employees.ts: the database predates them).
@@ -15,6 +16,9 @@ const APPOINTMENT_COLUMNS: Record<string, string> = {
     cancel_reason: "text",
 }
 
+// Services the salon already offered in the old WhatsApp bot. They start at 2 hours until the owner sets each duration.
+const STARTER_SERVICES = ["Acrílico", "Polygel", "Semipermanente", "Tradicional", "Pedicura"]
+
 let ensured: Promise<void> | null = null
 
 export function ensureAgendaSchema() {
@@ -27,6 +31,13 @@ export function ensureAgendaSchema() {
             sort_order integer DEFAULT 0 NOT NULL,
             created_at text DEFAULT (CURRENT_TIMESTAMP)
         )`)
+        // Only on an empty catalog: once the owner edits or deletes services, nothing is added back.
+        const [{ total }] = await db.all<{ total: number }>(sql`SELECT count(*) AS total FROM services`)
+        if (Number(total) === 0) {
+            for (const [i, name] of STARTER_SERVICES.entries()) {
+                await db.run(sql`INSERT OR IGNORE INTO services (id, name, duration_minutes, sort_order) VALUES (${crypto.randomUUID()}, ${name}, ${DEFAULT_SERVICE_MINUTES}, ${i + 1})`)
+            }
+        }
         await db.run(sql`CREATE TABLE IF NOT EXISTS client_feedback (
             id text PRIMARY KEY NOT NULL,
             appointment_id text NOT NULL UNIQUE,
