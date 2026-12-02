@@ -37,6 +37,38 @@ export const appointments = sqliteTable("appointments", {
     serviceType: text("service_type"),
     serviceDetail: text("service_detail"),
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+    // WhatsApp agenda (lib/agenda): reminders, automatic cancellation and rating request.
+    serviceId: text("service_id"),
+    source: text("source"), // "bot" | "admin"
+    whatsappReminders: integer("whatsapp_reminders", { mode: "boolean" }).notNull().default(false),
+    clientConfirmedAt: text("client_confirmed_at"),
+    confirmationSentAt: text("confirmation_sent_at"),
+    reminderDaySentAt: text("reminder_day_sent_at"),
+    reminder30SentAt: text("reminder_30_sent_at"),
+    ratingSentAt: text("rating_sent_at"),
+    cancelReason: text("cancel_reason"), // "cliente" | "sin_confirmar"
+})
+
+// Services offered by the salon with their duration; the WhatsApp bot books with this duration.
+export const services = sqliteTable("services", {
+    id: text("id").primaryKey(),
+    name: text("name").notNull().unique(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+})
+
+// Rating (1 to 5) and comments a client leaves after an appointment, one row per appointment.
+export const clientFeedback = sqliteTable("client_feedback", {
+    id: text("id").primaryKey(),
+    appointmentId: text("appointment_id").notNull().unique(),
+    clientPhone: text("client_phone").notNull(),
+    clientName: text("client_name"),
+    rating: integer("rating"),
+    comment: text("comment"),
+    createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").default(sql`(CURRENT_TIMESTAMP)`),
 })
 
 // Conversation State Table (Bot Flow)

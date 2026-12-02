@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select"
 import { getAppointments, createAppointment, updateAppointment, deleteAppointment } from "../../../actions/appointments"
 import { getEmployees } from "../../../actions/employees"
+import { getServices } from "../../../actions/services"
+import { durationLabel } from "@/lib/agenda/reglas"
 
 // Stylist names come from the Empleadas section
 export type StylistName = string
@@ -31,7 +33,18 @@ interface Appointment {
   details: string
   stylist: StylistName
   status: "pendiente" | "confirmada" | "completada" | "cancelada"
+  serviceId?: string | null
+  clientName?: string | null
+  clientPhone?: string | null
 }
+
+interface ServiceOption {
+  id: string
+  name: string
+  durationMinutes: number
+}
+
+const DURATION_PRESETS = [60, 90, 120, 180]
 
 // Generate time slots from 08:00 to 19:00 (1 hour intervals)
 const timeSlots = [
@@ -76,11 +89,15 @@ const timeToMinutes = (time: string) => {
 export default function CitasPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [stylists, setStylists] = useState<string[]>([])
+  const [services, setServices] = useState<ServiceOption[]>([])
 
   useEffect(() => {
     getEmployees(true)
       .then((list) => setStylists(list.map((e) => e.name)))
       .catch((error) => console.error("Error fetching employees:", error))
+    getServices(true)
+      .then((list) => setServices(list))
+      .catch((error) => console.error("Error fetching services:", error))
   }, [])
 
   // Start of the current week view (Monday)
@@ -114,6 +131,9 @@ export default function CitasPage() {
     duration: 60,
     details: "",
     stylist: "" as StylistName,
+    serviceId: "",
+    clientName: "",
+    clientPhone: "",
   })
 
   const fetchAppointments = async () => {
@@ -198,6 +218,9 @@ export default function CitasPage() {
         duration: appointment.duration || 60,
         details: appointment.details,
         stylist: appointment.stylist as StylistName,
+        serviceId: appointment.serviceId || "",
+        clientName: appointment.clientName || "",
+        clientPhone: appointment.clientPhone || "",
       })
     } else {
       setEditingAppointment(null)
@@ -214,6 +237,9 @@ export default function CitasPage() {
         duration: 60,
         details: "",
         stylist: stylist || stylists[0] || "",
+        serviceId: "",
+        clientName: "",
+        clientPhone: "",
       })
     }
     setShowModal(true)
@@ -235,6 +261,7 @@ export default function CitasPage() {
     // Check availability
     const isOccupied = appointments.some(
       (a) =>
+        a.status !== "cancelada" &&
         a.date === formData.date &&
         a.stylist === formData.stylist &&
         a.time === formData.time &&
@@ -515,6 +542,7 @@ export default function CitasPage() {
                       const isOccupied = appointments.some((a) => {
                         // Skip if editing the same appointment
                         if (editingAppointment && a.id === editingAppointment.id) return false
+                        if (a.status === "cancelada") return false
 
                         // Skip other days/stylists
                         if (a.date !== formData.date || a.stylist !== formData.stylist) return false
@@ -541,7 +569,7 @@ export default function CitasPage() {
               <div>
                 <label className="text-sm font-medium text-foreground mb-2 block">Duración</label>
                 <div className="flex gap-2">
-                  {[60, 90, 120, 180].map((dur) => (
+                  {[...new Set([...DURATION_PRESETS, formData.duration])].sort((a, b) => a - b).map((dur) => (
                     <button
                       key={dur}
                       type="button"
@@ -551,7 +579,7 @@ export default function CitasPage() {
                         : "bg-card text-foreground border-border hover:bg-muted"
                         }`}
                     >
-                      {dur === 60 ? "1h" : dur === 90 ? "1.5h" : dur === 120 ? "2h" : "3h"}
+                      {durationLabel(dur)}
                     </button>
                   ))}
                 </div>
@@ -559,7 +587,53 @@ export default function CitasPage() {
 
 
 
-              {/* Service Type */}
+              {/* Service: sets the duration from the Servicios section */}
+              <div>
+                <label htmlFor="appointment-service" className="text-sm font-medium text-foreground mb-2 block">Servicio</label>
+                <select
+                  id="appointment-service"
+                  value={formData.serviceId}
+                  onChange={(e) => {
+                    const service = services.find((s) => s.id === e.target.value)
+                    setFormData({ ...formData, serviceId: e.target.value, ...(service ? { duration: service.durationMinutes } : {}) })
+                  }}
+                  className="w-full bg-input border border-border rounded-lg py-2.5 px-4 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="">Sin servicio definido</option>
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} ({durationLabel(s.durationMinutes)})</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Client: with a WhatsApp number the client gets the confirmation and reminders */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="appointment-client" className="text-sm font-medium text-foreground mb-2 block">Clienta</label>
+                  <input
+                    id="appointment-client"
+                    value={formData.clientName}
+                    onChange={(e) => setFormData({ ...formData, clientName: e.target.value })}
+                    maxLength={120}
+                    className="w-full bg-input border border-border rounded-lg py-2.5 px-4 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    placeholder="Nombre"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="appointment-phone" className="text-sm font-medium text-foreground mb-2 block">WhatsApp</label>
+                  <input
+                    id="appointment-phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={formData.clientPhone}
+                    onChange={(e) => setFormData({ ...formData, clientPhone: e.target.value })}
+                    maxLength={20}
+                    className="w-full bg-input border border-border rounded-lg py-2.5 px-4 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    placeholder="3001234567"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">Recibe la confirmación y los recordatorios por WhatsApp.</p>
+                </div>
+              </div>
 
 
               {/* Details */}

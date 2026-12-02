@@ -4,7 +4,7 @@ import { useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import { Logo } from "@/components/logo"
-import { Package, FileText, Calendar, LayoutDashboard, LogOut, Menu, Receipt, Users, TableProperties } from "lucide-react"
+import { Package, FileText, Calendar, LayoutDashboard, LogOut, Menu, Receipt, Users, TableProperties, Scissors, Contact } from "lucide-react"
 import { logoutAction } from "../../app/actions/auth"
 import { Toaster } from "@/components/ui/sonner"
 
@@ -15,6 +15,8 @@ const navItems = [
     { href: "/admin/dashboard/inventario", label: "Inventario", icon: Package },
     { href: "/admin/dashboard/facturas", label: "Facturas", icon: FileText },
     { href: "/admin/dashboard/citas", label: "Agenda de Citas", icon: Calendar },
+    { href: "/admin/dashboard/servicios", label: "Servicios", icon: Scissors },
+    { href: "/admin/dashboard/clientes", label: "Clientes", icon: Contact },
     { href: "/admin/dashboard/empleadas", label: "Empleadas", icon: Users },
 ]
 
