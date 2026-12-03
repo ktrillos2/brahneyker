@@ -20,6 +20,7 @@ import { getAppointments, createAppointment, updateAppointment, deleteAppointmen
 import { getEmployees } from "../../../actions/employees"
 import { getServices } from "../../../actions/services"
 import { durationLabel } from "@/lib/agenda/reglas"
+import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 
 // Stylist names come from the Empleadas section
 export type StylistName = string
@@ -88,6 +89,15 @@ const timeToMinutes = (time: string) => {
 export default function CitasPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [stylists, setStylists] = useState<string[]>([])
+  const agendaZoom = usePinchZoom<HTMLDivElement>("brahneyker:agenda-zoom")
+
+  // Zoom at which a whole week (the grid's minimum width) fits the screen width
+  const fitWeek = () => {
+    const box = agendaZoom.ref.current?.querySelector<HTMLElement>(".overflow-x-auto")
+    if (!box) return
+    const gridWidth = window.innerWidth < 640 ? 600 : 800
+    agendaZoom.setZoom(Math.min(1, box.clientWidth / gridWidth))
+  }
   const [services, setServices] = useState<ServiceOption[]>([])
 
   useEffect(() => {
@@ -349,7 +359,22 @@ export default function CitasPage() {
         </button>
       </div>
 
-      <div className="space-y-12">
+      {/* Zoom controls: pinch the agenda with two fingers, or use these buttons */}
+      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+        <p className="text-muted-foreground sm:hidden">Pellizca la agenda para acercar o alejar.</p>
+        <div className="flex gap-2 ml-auto shrink-0">
+          <button onClick={fitWeek} className="px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted whitespace-nowrap">
+            Ver semana
+          </button>
+          {agendaZoom.zoom !== 1 && (
+            <button onClick={() => agendaZoom.setZoom(1)} className="px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted whitespace-nowrap">
+              Normal
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div ref={agendaZoom.ref} className="space-y-12">
         {stylists.map((stylist) => (
           <div key={stylist} className="space-y-4">
             <div className="flex items-center gap-3">
@@ -360,7 +385,7 @@ export default function CitasPage() {
             {/* Calendar Grid: scrolls only sideways (vertical swipes move the page); the time column and the
                 stylist's name stay fixed on the left. */}
             <div className="bg-card border border-border rounded-xl overflow-x-auto overflow-y-hidden">
-              <div className="min-w-[600px] sm:min-w-[800px]">
+              <div className="min-w-[600px] sm:min-w-[800px]" style={{ zoom: agendaZoom.zoom }}>
                 {/* Header Row (Days) */}
                 <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] sm:grid-cols-[80px_repeat(7,minmax(0,1fr))] border-b border-border bg-card z-20 rounded-t-xl">
                   {/* Corner: whose calendar this is */}
