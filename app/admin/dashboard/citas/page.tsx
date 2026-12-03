@@ -36,6 +36,15 @@ interface Appointment {
   serviceId?: string | null
   clientName?: string | null
   clientPhone?: string | null
+  serviceType?: string | null
+  serviceDetail?: string | null
+}
+
+// What the calendar cell shows: the client's name first, then the service (or the free-text details).
+const appointmentLines = (apt: Appointment) => {
+  const service = apt.serviceDetail || apt.serviceType
+  const client = apt.clientName?.trim()
+  return { client, rest: service || apt.details }
 }
 
 interface ServiceOption {
@@ -450,6 +459,7 @@ export default function CitasPage() {
                               const top = ((startInSlot - currentSlotStart) / 60) * 100
                               const height = (durationInSlot / 60) * 100
 
+                              const lines = appointmentLines(apt)
                               const isHead = aptStart >= currentSlotStart
                               const isTail = aptEnd <= currentSlotEnd
 
@@ -473,8 +483,11 @@ export default function CitasPage() {
                                   }}
                                 >
                                   {isHead && (
-                                    <div className="p-0.5 sm:p-1 text-[10px] leading-tight">
-                                      <div className="font-medium whitespace-normal break-words line-clamp-4">{apt.details}</div>
+                                    <div className="p-0.5 sm:p-1 text-[10px] leading-tight whitespace-normal break-words">
+                                      {lines.client && <div className="font-bold line-clamp-2">{lines.client}</div>}
+                                      <div className={`font-medium ${lines.client ? "line-clamp-2 opacity-90" : "line-clamp-4"}`}>
+                                        {lines.rest}
+                                      </div>
                                     </div>
                                   )}
                                 </div>
