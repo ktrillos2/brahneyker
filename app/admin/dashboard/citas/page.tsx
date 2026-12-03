@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Plus,
   X,
-  Clock,
   Trash2,
 } from "lucide-react"
 import {
@@ -449,11 +448,7 @@ export default function CitasPage() {
                                 >
                                   {isHead && (
                                     <div className="p-0.5 sm:p-1 text-[10px] leading-tight">
-                                      <div className="flex items-center gap-1 font-semibold">
-                                        <Clock className="hidden sm:block w-3 h-3" />
-                                        {formatTime(apt.time)}
-                                      </div>
-                                      <div className="font-medium whitespace-normal break-words line-clamp-3">{apt.details}</div>
+                                      <div className="font-medium whitespace-normal break-words line-clamp-4">{apt.details}</div>
                                     </div>
                                   )}
                                 </div>
