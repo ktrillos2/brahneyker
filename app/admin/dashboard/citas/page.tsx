@@ -359,7 +359,7 @@ export default function CitasPage() {
             </div>
 
             {/* Calendar Grid: scrolls inside its own box so the day row and the time column stay visible */}
-            <div className="bg-card border border-border rounded-xl overflow-auto max-h-[75vh] overscroll-contain">
+            <div className="bg-card border border-border rounded-xl overflow-auto max-h-[75vh] sm:max-h-none">
               <div className="min-w-[420px] sm:min-w-[800px]">
                 {/* Header Row (Days) */}
                 <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] sm:grid-cols-[80px_repeat(7,minmax(0,1fr))] border-b border-border bg-card sticky top-0 z-30 shadow-sm">
