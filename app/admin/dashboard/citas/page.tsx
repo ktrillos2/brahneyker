@@ -76,12 +76,9 @@ const generateTimeSlots = (startHour: number, endHour: number, intervalMinutes: 
 
 const modalTimeSlots = generateTimeSlots(8, 19, 15)
 
-const statusColors = {
-  pendiente: "bg-yellow-500/10 text-yellow-500 border border-l-4 border-yellow-500/80",
-  confirmada: "bg-blue-500/10 text-blue-500 border border-l-4 border-blue-500/80",
-  completada: "bg-green-500/10 text-green-500 border border-l-4 border-green-500/80",
-  cancelada: "bg-red-500/10 text-red-500 border border-l-4 border-red-500/80",
-}
+// Every appointment uses the salon's gold; a cancelled one is only dimmed.
+const appointmentStyle = (status: Appointment["status"]) =>
+  `text-primary border border-l-4 border-primary/80 ${status === "cancelada" ? "opacity-50" : ""}`
 
 const formatTime = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number)
@@ -94,6 +91,10 @@ const timeToMinutes = (time: string) => {
   const [hours, minutes] = time.split(":").map(Number)
   return hours * 60 + minutes
 }
+
+// Opening hours shown in the agenda (first slot start to last slot end)
+const AGENDA_START = timeToMinutes(timeSlots[0])
+const AGENDA_END = timeToMinutes(timeSlots[timeSlots.length - 1]) + 60
 
 export default function CitasPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
@@ -430,14 +431,13 @@ export default function CitasPage() {
                         const currentSlotStart = timeToMinutes(time)
                         const currentSlotEnd = currentSlotStart + 60
 
-                        // Find all appointments that overlap with this slot
+                        // Appointments drawn from this cell: each one is a single block placed in the cell where
+                        // it starts (or the first cell, for one that starts before opening time).
                         const slotAppointments = appointments.filter(a => {
                           if (a.date !== dateStr || a.stylist !== stylist) return false
-                          const aptStart = timeToMinutes(a.time)
-                          const aptEnd = aptStart + (a.duration || 60)
-
-                          // Check intersection: start < end && end > start
-                          return Math.max(currentSlotStart, aptStart) < Math.min(currentSlotEnd, aptEnd)
+                          const start = Math.max(timeToMinutes(a.time), AGENDA_START)
+                          const end = Math.min(timeToMinutes(a.time) + (a.duration || 60), AGENDA_END)
+                          return start < end && start >= currentSlotStart && start < currentSlotEnd
                         })
 
                         const isToday = now ? now.toDateString() === date.toDateString() : false
@@ -448,23 +448,19 @@ export default function CitasPage() {
                             className={`relative min-h-[64px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
                           >
                             {slotAppointments.map(apt => {
-                              const aptStart = timeToMinutes(apt.time)
-                              const aptEnd = aptStart + (apt.duration || 60)
-
-                              // Calculate position relative to this slot
-                              const startInSlot = Math.max(currentSlotStart, aptStart)
-                              const endInSlot = Math.min(currentSlotEnd, aptEnd)
-                              const durationInSlot = endInSlot - startInSlot
-
-                              const top = ((startInSlot - currentSlotStart) / 60) * 100
-                              const height = (durationInSlot / 60) * 100
-
+                              const start = Math.max(timeToMinutes(apt.time), AGENDA_START)
+                              const end = Math.min(timeToMinutes(apt.time) + (apt.duration || 60), AGENDA_END)
+                              // One block spanning the whole appointment. Percentages are of this cell's height;
+                              // each row boundary it crosses adds the 1px row border. A 2px gap at each end
+                              // separates back-to-back appointments.
+                              const top = ((start - currentSlotStart) / 60) * 100
+                              const height = ((end - start) / 60) * 100
+                              const rowBorders = Math.max(0, Math.ceil((end - currentSlotEnd) / 60))
                               const lines = appointmentLines(apt)
-                              const isHead = aptStart >= currentSlotStart
-                              const isTail = aptEnd <= currentSlotEnd
-                              // The text lives in the first piece but spans the whole appointment, so an
-                              // appointment starting at :30 is not squeezed into half a cell.
-                              const textHeight = ((aptEnd - aptStart) / durationInSlot) * 100
+                              // Short appointments show fewer lines so nothing is cut in half at the bottom.
+                              const minutes = end - start
+                              const nameClamp = minutes <= 60 ? "line-clamp-2 sm:line-clamp-none sm:truncate" : "line-clamp-3"
+                              const restClamp = minutes <= 60 ? "truncate" : lines.client ? "line-clamp-4" : "line-clamp-6"
 
                               return (
                                 <div
@@ -473,25 +469,25 @@ export default function CitasPage() {
                                     e.stopPropagation()
                                     handleOpenModal(undefined, undefined, undefined, apt)
                                   }}
-                                  className={`
-                                    absolute left-0.5 right-0.5 sm:left-1 sm:right-1 cursor-pointer hover:opacity-90 transition-opacity ${statusColors[apt.status]}
-                                    ${isHead ? 'rounded-t-lg' : 'rounded-t-none border-t-0'}
-                                    ${isTail ? 'rounded-b-lg' : 'rounded-b-none border-b-0'}
-                                    ${isHead ? 'z-[11] overflow-visible' : 'z-10 overflow-hidden'}
-                                  `}
-                                  // A small gap where an appointment starts and ends separates back-to-back appointments
+                                  className={`absolute left-0.5 right-0.5 sm:left-1 sm:right-1 z-10 cursor-pointer rounded-lg overflow-hidden bg-card hover:brightness-110 transition ${appointmentStyle(apt.status)} ${minutes <= 30 ? 'flex flex-col justify-center' : ''}`}
                                   style={{
-                                    top: `calc(${top}% + ${isHead ? 2 : 0}px)`,
-                                    height: `calc(${height}% - ${(isHead ? 2 : 0) + (isTail ? 2 : 0)}px)`,
+                                    top: `calc(${top}% + 2px)`,
+                                    height: `calc(${height}% + ${rowBorders}px - 4px)`,
                                   }}
                                 >
-                                  {isHead && (
-                                    <div
-                                      className="absolute inset-x-0 top-0 overflow-hidden px-1 py-0.5 sm:py-1 text-[10px] leading-tight whitespace-normal break-words"
-                                      style={{ height: `${textHeight}%` }}
-                                    >
-                                      {lines.client && <div className="font-bold line-clamp-3">{lines.client}</div>}
-                                      <div className={`font-medium ${lines.client ? "line-clamp-4 opacity-90" : "line-clamp-6"}`}>
+                                  {/* Gold tint over a solid background, so the grid lines never show through */}
+                                  <div className="absolute inset-0 bg-primary/15 pointer-events-none" />
+                                  {minutes <= 30 ? (
+                                    // Half-hour appointments: time and name on a single line
+                                    <div className="relative px-1 sm:px-1.5 text-[9px] sm:text-[11px] leading-tight truncate">
+                                      <span className="opacity-75">{formatTime(apt.time)}</span>{" "}
+                                      <span className="font-bold">{lines.client || lines.rest}</span>
+                                    </div>
+                                  ) : (
+                                    <div className="relative px-1 sm:px-1.5 py-0.5 sm:py-1 leading-tight whitespace-normal break-words">
+                                      <div className="text-[9px] sm:text-[11px] opacity-75">{formatTime(apt.time)}</div>
+                                      {lines.client && <div className={`text-[10px] sm:text-sm font-bold ${nameClamp}`}>{lines.client}</div>}
+                                      <div className={`text-[10px] sm:text-xs font-medium opacity-90 ${lines.client ? restClamp : nameClamp}`}>
                                         {lines.rest}
                                       </div>
                                     </div>
