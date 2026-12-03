@@ -445,7 +445,7 @@ export default function CitasPage() {
                         return (
                           <div
                             key={i}
-                            className={`relative min-h-[64px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
+                            className={`relative min-h-[70px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
                           >
                             {slotAppointments.map(apt => {
                               const start = Math.max(timeToMinutes(apt.time), AGENDA_START)
@@ -479,15 +479,15 @@ export default function CitasPage() {
                                   <div className="absolute inset-0 bg-primary/15 pointer-events-none" />
                                   {minutes <= 30 ? (
                                     // Half-hour appointments: time and name on a single line
-                                    <div className="relative px-1 sm:px-1.5 text-[9px] sm:text-[11px] leading-tight truncate">
+                                    <div className="relative px-1 sm:px-1.5 text-[10px] sm:text-[11px] leading-tight truncate">
                                       <span className="opacity-75">{formatTime(apt.time)}</span>{" "}
                                       <span className="font-bold">{lines.client || lines.rest}</span>
                                     </div>
                                   ) : (
                                     <div className="relative px-1 sm:px-1.5 py-0.5 sm:py-1 leading-tight whitespace-normal break-words">
-                                      <div className="text-[9px] sm:text-[11px] opacity-75">{formatTime(apt.time)}</div>
-                                      {lines.client && <div className={`text-[10px] sm:text-sm font-bold ${nameClamp}`}>{lines.client}</div>}
-                                      <div className={`text-[10px] sm:text-xs font-medium opacity-90 ${lines.client ? restClamp : nameClamp}`}>
+                                      <div className="text-[10px] sm:text-[11px] opacity-75">{formatTime(apt.time)}</div>
+                                      {lines.client && <div className={`text-[11px] sm:text-sm font-bold ${nameClamp}`}>{lines.client}</div>}
+                                      <div className={`text-[11px] sm:text-xs font-medium opacity-90 ${lines.client ? restClamp : nameClamp}`}>
                                         {lines.rest}
                                       </div>
                                     </div>
