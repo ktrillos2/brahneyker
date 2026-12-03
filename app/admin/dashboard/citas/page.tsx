@@ -67,10 +67,10 @@ const generateTimeSlots = (startHour: number, endHour: number, intervalMinutes: 
 const modalTimeSlots = generateTimeSlots(8, 19, 15)
 
 const statusColors = {
-  pendiente: "bg-yellow-500/10 text-yellow-500 border-l-2 border-yellow-500",
-  confirmada: "bg-blue-500/10 text-blue-500 border-l-2 border-blue-500",
-  completada: "bg-green-500/10 text-green-500 border-l-2 border-green-500",
-  cancelada: "bg-red-500/10 text-red-500 border-l-2 border-red-500",
+  pendiente: "bg-yellow-500/10 text-yellow-500 border border-l-4 border-yellow-500/80",
+  confirmada: "bg-blue-500/10 text-blue-500 border border-l-4 border-blue-500/80",
+  completada: "bg-green-500/10 text-green-500 border border-l-4 border-green-500/80",
+  cancelada: "bg-red-500/10 text-red-500 border border-l-4 border-red-500/80",
 }
 
 const formatTime = (time: string) => {
@@ -441,9 +441,10 @@ export default function CitasPage() {
                                     ${isTail ? 'rounded-b-lg' : 'rounded-b-none border-b-0'}
                                     flex flex-col justify-center px-1 overflow-hidden
                                   `}
+                                  // A small gap where an appointment starts and ends separates back-to-back appointments
                                   style={{
-                                    top: `${top}%`,
-                                    height: `${height}%`,
+                                    top: `calc(${top}% + ${isHead ? 2 : 0}px)`,
+                                    height: `calc(${height}% - ${(isHead ? 2 : 0) + (isTail ? 2 : 0)}px)`,
                                   }}
                                 >
                                   {isHead && (
