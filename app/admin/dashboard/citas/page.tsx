@@ -462,6 +462,9 @@ export default function CitasPage() {
                               const lines = appointmentLines(apt)
                               const isHead = aptStart >= currentSlotStart
                               const isTail = aptEnd <= currentSlotEnd
+                              // The text lives in the first piece but spans the whole appointment, so an
+                              // appointment starting at :30 is not squeezed into half a cell.
+                              const textHeight = ((aptEnd - aptStart) / durationInSlot) * 100
 
                               return (
                                 <div
@@ -471,10 +474,10 @@ export default function CitasPage() {
                                     handleOpenModal(undefined, undefined, undefined, apt)
                                   }}
                                   className={`
-                                    absolute left-0.5 right-0.5 sm:left-1 sm:right-1 z-10 cursor-pointer hover:opacity-90 transition-opacity ${statusColors[apt.status]}
+                                    absolute left-0.5 right-0.5 sm:left-1 sm:right-1 cursor-pointer hover:opacity-90 transition-opacity ${statusColors[apt.status]}
                                     ${isHead ? 'rounded-t-lg' : 'rounded-t-none border-t-0'}
                                     ${isTail ? 'rounded-b-lg' : 'rounded-b-none border-b-0'}
-                                    flex flex-col justify-center px-1 overflow-hidden
+                                    ${isHead ? 'z-[11] overflow-visible' : 'z-10 overflow-hidden'}
                                   `}
                                   // A small gap where an appointment starts and ends separates back-to-back appointments
                                   style={{
@@ -483,9 +486,12 @@ export default function CitasPage() {
                                   }}
                                 >
                                   {isHead && (
-                                    <div className="p-0.5 sm:p-1 text-[10px] leading-tight whitespace-normal break-words">
-                                      {lines.client && <div className="font-bold line-clamp-2">{lines.client}</div>}
-                                      <div className={`font-medium ${lines.client ? "line-clamp-2 opacity-90" : "line-clamp-4"}`}>
+                                    <div
+                                      className="absolute inset-x-0 top-0 overflow-hidden px-1 py-0.5 sm:py-1 text-[10px] leading-tight whitespace-normal break-words"
+                                      style={{ height: `${textHeight}%` }}
+                                    >
+                                      {lines.client && <div className="font-bold line-clamp-3">{lines.client}</div>}
+                                      <div className={`font-medium ${lines.client ? "line-clamp-4 opacity-90" : "line-clamp-6"}`}>
                                         {lines.rest}
                                       </div>
                                     </div>
