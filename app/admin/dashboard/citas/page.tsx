@@ -412,7 +412,7 @@ export default function CitasPage() {
                         return (
                           <div
                             key={i}
-                            className={`relative min-h-[52px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
+                            className={`relative min-h-[64px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
                           >
                             {slotAppointments.map(apt => {
                               const aptStart = timeToMinutes(apt.time)
@@ -453,7 +453,7 @@ export default function CitasPage() {
                                         <Clock className="hidden sm:block w-3 h-3" />
                                         {formatTime(apt.time)}
                                       </div>
-                                      <div className="font-medium truncate">{apt.details}</div>
+                                      <div className="font-medium whitespace-normal break-words line-clamp-3">{apt.details}</div>
                                     </div>
                                   )}
                                 </div>
