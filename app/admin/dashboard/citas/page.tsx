@@ -358,13 +358,14 @@ export default function CitasPage() {
               <h3 className="text-xl font-bold text-foreground">{stylist}</h3>
             </div>
 
-            {/* Calendar Grid: scrolls inside its own box so the day row and the time column stay visible */}
-            <div className="bg-card border border-border rounded-xl overflow-auto max-h-[75vh] sm:max-h-none">
-              <div className="min-w-[420px] sm:min-w-[800px]">
+            {/* Calendar Grid: scrolls only sideways (vertical swipes move the page); the time column and the
+                stylist's name stay fixed on the left. */}
+            <div className="bg-card border border-border rounded-xl overflow-x-auto overflow-y-hidden">
+              <div className="min-w-[600px] sm:min-w-[800px]">
                 {/* Header Row (Days) */}
-                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] sm:grid-cols-[80px_repeat(7,minmax(0,1fr))] border-b border-border bg-card sticky top-0 z-30 shadow-sm">
+                <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] sm:grid-cols-[80px_repeat(7,minmax(0,1fr))] border-b border-border bg-card z-20 rounded-t-xl">
                   {/* Corner: whose calendar this is */}
-                  <div className="sticky left-0 z-40 bg-card p-0.5 sm:p-3 border-r border-border flex items-center justify-center">
+                  <div className="sticky left-0 z-[21] bg-card rounded-tl-xl p-0.5 sm:p-3 border-r border-border flex items-center justify-center">
                     <span className="text-[8px] sm:text-xs font-bold text-primary text-center leading-tight break-words min-w-0" title={stylist}>{stylist}</span>
                   </div>
                   {weekDays.map((date, i) => {
@@ -383,7 +384,7 @@ export default function CitasPage() {
                   {timeSlots.map((time) => (
                     <div key={time} className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] sm:grid-cols-[80px_repeat(7,minmax(0,1fr))] hover:bg-muted/10 transition-colors">
                       {/* Time Label */}
-                      <div className="sticky left-0 z-20 bg-card p-0.5 sm:p-1 text-[9px] sm:text-sm leading-tight text-center text-foreground font-bold border-r border-border flex items-center justify-center">
+                      <div className="sticky left-0 z-[15] bg-card p-0.5 sm:p-1 text-[9px] sm:text-sm leading-tight text-center text-foreground font-bold border-r border-border flex items-center justify-center">
                         {formatTime(time)}
                       </div>
                       {/* Days Cells */}
@@ -411,7 +412,7 @@ export default function CitasPage() {
                         return (
                           <div
                             key={i}
-                            className={`relative min-h-[40px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
+                            className={`relative min-h-[52px] sm:min-h-[60px] border-r border-border last:border-r-0 group ${isToday ? 'bg-primary/5' : ''}`}
                           >
                             {slotAppointments.map(apt => {
                               const aptStart = timeToMinutes(apt.time)
@@ -447,7 +448,7 @@ export default function CitasPage() {
                                   }}
                                 >
                                   {isHead && (
-                                    <div className="p-0.5 sm:p-1 text-[9px] sm:text-[10px] leading-tight">
+                                    <div className="p-0.5 sm:p-1 text-[10px] leading-tight">
                                       <div className="flex items-center gap-1 font-semibold">
                                         <Clock className="hidden sm:block w-3 h-3" />
                                         {formatTime(apt.time)}
