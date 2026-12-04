@@ -19,7 +19,7 @@ import {
 import { getAppointments, createAppointment, updateAppointment, deleteAppointment } from "../../../actions/appointments"
 import { getEmployees } from "../../../actions/employees"
 import { getServices } from "../../../actions/services"
-import { durationLabel, ZONES, zoneOf, type Zone } from "@/lib/agenda/reglas"
+import { durationLabel, feetServiceOf, ZONES, zoneOf, type Zone } from "@/lib/agenda/reglas"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 
 // Stylist names come from the Empleadas section
@@ -152,9 +152,18 @@ export default function CitasPage() {
     stylist: "" as StylistName,
     serviceId: "",
     zone: "" as Zone | "",
+    // With zone "ambos": a different service for the feet ("" = the same as the hands)
+    feetServiceId: "",
     clientName: "",
     clientPhone: "",
   })
+
+  // Duration of the chosen service(s): hands and feet with different services take both times
+  const bookingDuration = (serviceId: string, zone: Zone | "", feetServiceId: string) => {
+    const main = services.find((s) => s.id === serviceId)
+    const feet = zone === "ambos" && feetServiceId !== serviceId ? services.find((s) => s.id === feetServiceId) : undefined
+    return main ? main.durationMinutes + (feet?.durationMinutes ?? 0) : undefined
+  }
 
   const fetchAppointments = async () => {
     try {
@@ -240,6 +249,7 @@ export default function CitasPage() {
         stylist: appointment.stylist as StylistName,
         serviceId: appointment.serviceId || "",
         zone: zoneOf(appointment.serviceDetail, appointment.serviceType) || "",
+        feetServiceId: services.find((s) => s.name === feetServiceOf(appointment.serviceDetail))?.id || "",
         clientName: appointment.clientName || "",
         clientPhone: appointment.clientPhone || "",
       })
@@ -260,6 +270,7 @@ export default function CitasPage() {
         stylist: stylist || stylists[0] || "",
         serviceId: "",
         zone: "",
+        feetServiceId: "",
         clientName: "",
         clientPhone: "",
       })
@@ -632,13 +643,13 @@ export default function CitasPage() {
 
               {/* Service: sets the duration from the Servicios section */}
               <div>
-                <label htmlFor="appointment-service" className="text-sm font-medium text-foreground mb-2 block">Servicio</label>
+                <label htmlFor="appointment-service" className="text-sm font-medium text-foreground mb-2 block">{formData.zone === "ambos" ? "Servicio para manos" : "Servicio"}</label>
                 <select
                   id="appointment-service"
                   value={formData.serviceId}
                   onChange={(e) => {
-                    const service = services.find((s) => s.id === e.target.value)
-                    setFormData({ ...formData, serviceId: e.target.value, ...(service ? { duration: service.durationMinutes } : {}) })
+                    const duration = bookingDuration(e.target.value, formData.zone, formData.feetServiceId)
+                    setFormData({ ...formData, serviceId: e.target.value, ...(duration ? { duration } : {}) })
                   }}
                   className="w-full bg-input border border-border rounded-lg py-2.5 px-4 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 >
@@ -658,7 +669,10 @@ export default function CitasPage() {
                       <button
                         type="button"
                         key={zone || "none"}
-                        onClick={() => setFormData({ ...formData, zone })}
+                        onClick={() => {
+                          const duration = bookingDuration(formData.serviceId, zone, formData.feetServiceId)
+                          setFormData({ ...formData, zone, ...(duration ? { duration } : {}) })
+                        }}
                         className={`py-2 px-1 text-center rounded-lg border text-xs sm:text-sm font-medium transition-colors ${formData.zone === zone
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-card text-foreground border-border hover:bg-muted"
@@ -668,6 +682,27 @@ export default function CitasPage() {
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Hands and feet can have different services, e.g. Polygel on the hands and Tradicional on the feet */}
+              {formData.serviceId && formData.zone === "ambos" && (
+                <div>
+                  <label htmlFor="appointment-feet-service" className="text-sm font-medium text-foreground mb-2 block">Servicio para pies</label>
+                  <select
+                    id="appointment-feet-service"
+                    value={formData.feetServiceId}
+                    onChange={(e) => {
+                      const duration = bookingDuration(formData.serviceId, formData.zone, e.target.value)
+                      setFormData({ ...formData, feetServiceId: e.target.value, ...(duration ? { duration } : {}) })
+                    }}
+                    className="w-full bg-input border border-border rounded-lg py-2.5 px-4 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    <option value="">El mismo de manos ({services.find((s) => s.id === formData.serviceId)?.name})</option>
+                    {services.filter((s) => s.id !== formData.serviceId).map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} ({durationLabel(s.durationMinutes)})</option>
+                    ))}
+                  </select>
                 </div>
               )}
 

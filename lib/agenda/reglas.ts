@@ -188,8 +188,24 @@ export const serviceWithZone = (name: string, zone: Zone | null) => (zone ? `${n
 // The zone saved in an appointment's service text, if any.
 export function zoneOf(serviceDetail: string | null | undefined, serviceName: string | null | undefined): Zone | null {
     if (!serviceDetail || !serviceName) return null
+    if (/^Manos: .+ · Pies: .+$/.test(serviceDetail)) return "ambos"
     for (const zone of Object.keys(ZONES) as Zone[]) {
         if (serviceDetail === serviceWithZone(serviceName, zone)) return zone
     }
     return null
+}
+
+// Text saved for an appointment with one service for the hands and another for the feet.
+const SPLIT_LABEL = /^Manos: (.+) · Pies: (.+)$/
+
+// The service text of a booking: "Polygel", "Polygel - Pies", or, with a different feet service,
+// "Manos: Polygel · Pies: Tradicional".
+export function bookingLabel(serviceName: string, zone: Zone | null, feetServiceName?: string | null) {
+    if (feetServiceName && feetServiceName !== serviceName) return `Manos: ${serviceName} · Pies: ${feetServiceName}`
+    return serviceWithZone(serviceName, zone)
+}
+
+// The feet service name of a split booking text, if it is one.
+export function feetServiceOf(serviceDetail: string | null | undefined) {
+    return serviceDetail?.match(SPLIT_LABEL)?.[2] ?? null
 }

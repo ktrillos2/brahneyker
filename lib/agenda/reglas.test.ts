@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, parseZone, serviceWithZone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, zoneOf, type AgendaAppointment } from "./reglas.ts"
+import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, bookingLabel, feetServiceOf, parseZone, serviceWithZone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, zoneOf, type AgendaAppointment } from "./reglas.ts"
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -115,4 +115,13 @@ test("zones: hands, feet or both", () => {
     assert.equal(serviceWithZone("Polygel", null), "Polygel")
     assert.equal(zoneOf("Polygel - Manos y pies", "Polygel"), "ambos")
     assert.equal(zoneOf("Polygel", "Polygel"), null)
+})
+
+test("hands and feet can be different services", () => {
+    assert.equal(bookingLabel("Polygel", "ambos", "Tradicional"), "Manos: Polygel · Pies: Tradicional")
+    assert.equal(bookingLabel("Polygel", "ambos", "Polygel"), "Polygel - Manos y pies")
+    assert.equal(bookingLabel("Polygel", "pies", null), "Polygel - Pies")
+    assert.equal(feetServiceOf("Manos: Polygel · Pies: Tradicional"), "Tradicional")
+    assert.equal(feetServiceOf("Polygel - Pies"), null)
+    assert.equal(zoneOf("Manos: Polygel · Pies: Tradicional", "Polygel"), "ambos")
 })

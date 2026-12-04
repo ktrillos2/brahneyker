@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-o
 import { listEmployees } from "@/lib/employees"
 import { ensureAgendaSchema } from "./setup"
 import {
-    addDays, bogotaDate, daySlots, stylistsForService, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, parseZone, serviceWithZone,
+    addDays, bogotaDate, bookingLabel, daySlots, stylistsForService, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, parseZone,
     shouldCancelUnconfirmed, startEpoch, startProblem, timeToMinutes, type Slot, type TaskKind,
 } from "./reglas"
 
@@ -51,16 +51,24 @@ async function activeService(serviceId: string) {
     return service
 }
 
-// Active employees who do the service, optionally narrowed to the one the client asked for.
-async function resolveStylists(serviceId: string, preferred?: string | null) {
+// Active employees who do every one of the services (hands and feet may be different services),
+// optionally narrowed to the one the client asked for.
+async function resolveStylists(serviceIds: string[], preferred?: string | null) {
     await ensureAgendaSchema()
     const [team, assignments, existing] = await Promise.all([
         listEmployees(true),
         db.select().from(employeeServices),
         db.select({ id: services.id }).from(services).where(eq(services.active, true)),
     ])
-    const stylists = stylistsForService(team, assignments, serviceId, new Set(existing.map((r) => r.id)))
-    if (!stylists.length) throw new AgendaError("Por ahora ninguna empleada tiene este servicio en su agenda.", 409)
+    const activeIds = new Set(existing.map((r) => r.id))
+    const stylists = serviceIds
+        .map((id) => stylistsForService(team, assignments, id, activeIds))
+        .reduce((common, next) => common.filter((s) => next.includes(s)))
+    if (!stylists.length) {
+        throw new AgendaError(serviceIds.length > 1
+            ? "Por ahora ninguna empleada hace los dos servicios."
+            : "Por ahora ninguna empleada tiene este servicio en su agenda.", 409)
+    }
     if (!preferred) return stylists
     const wanted = preferred.trim().toLowerCase()
     const match = stylists.find((s) => s.toLowerCase() === wanted)
@@ -78,11 +86,31 @@ async function busyOn(dates: string[]) {
         .where(and(inArray(appointments.date, dates), ne(appointments.status, "cancelada")))
 }
 
-// Free start times for a service from a date, grouped by day (only days with at least one free time).
-export async function availability(params: { serviceId: string; from?: string | null; days?: number; stylist?: string | null; nowMs?: number }) {
-    const nowMs = params.nowMs ?? Date.now()
+// The service(s) of a booking: the main one, the zone (hands, feet or both) and, optionally, a different
+// service for the feet. With two services the time is the sum of both and only employees who do both count.
+async function resolveBooking(params: { serviceId: string; feetServiceId?: string | null; zone?: unknown }) {
+    const zone = parseZone(params.zone)
+    if (zone === undefined) throw new AgendaError("Zona no válida: usa manos, pies o ambos.")
     const service = await activeService(params.serviceId)
-    const stylists = await resolveStylists(service.id, params.stylist)
+    const feetId = params.feetServiceId && params.feetServiceId !== service.id ? params.feetServiceId : null
+    if (feetId && zone && zone !== "ambos") throw new AgendaError("Un servicio para pies distinto solo aplica con zona ambos.")
+    const feetService = feetId ? await activeService(feetId) : null
+    return {
+        service,
+        serviceIds: feetService ? [service.id, feetService.id] : [service.id],
+        duration: service.durationMinutes + (feetService?.durationMinutes ?? 0),
+        label: bookingLabel(service.name, feetService ? "ambos" : zone, feetService?.name),
+    }
+}
+
+// Free start times for a service (or hands + feet services) from a date, grouped by day (only days with at least one free time).
+export async function availability(params: {
+    serviceId: string; feetServiceId?: string | null; zone?: unknown; from?: string | null; days?: number; stylist?: string | null; nowMs?: number
+}) {
+    const nowMs = params.nowMs ?? Date.now()
+    const booking = await resolveBooking(params)
+    const service = booking.service
+    const stylists = await resolveStylists(booking.serviceIds, params.stylist)
     const today = bogotaDate(nowMs)
     const from = params.from && params.from > today ? params.from : today
     const lastDay = addDays(today, MAX_DAYS_AHEAD)
@@ -91,10 +119,10 @@ export async function availability(params: { serviceId: string; from?: string | 
     const busy = await busyOn(dates)
     const result: { fecha: string; horas: Slot[] }[] = []
     for (const date of dates) {
-        const slots = daySlots(date, service.durationMinutes, stylists, busy.filter((b) => b.date === date), nowMs)
+        const slots = daySlots(date, booking.duration, stylists, busy.filter((b) => b.date === date), nowMs)
         if (slots.length) result.push({ fecha: date, horas: slots })
     }
-    return { servicio: { id: service.id, nombre: service.name, duracion: service.durationMinutes }, dias: result }
+    return { servicio: { id: service.id, nombre: booking.label, duracion: booking.duration }, dias: result }
 }
 
 export async function upcomingFor(rawPhone: string, nowMs = Date.now()) {
@@ -120,19 +148,20 @@ export async function knownNameFor(rawPhone: string) {
     return row?.name?.trim() || null
 }
 
-export async function bookFromBot(input: { phone: string; name: string; serviceId: string; date: string; time: string; stylist?: string | null; zone?: unknown; nowMs?: number }) {
+export async function bookFromBot(input: {
+    phone: string; name: string; serviceId: string; feetServiceId?: string | null; zone?: unknown
+    date: string; time: string; stylist?: string | null; nowMs?: number
+}) {
     const nowMs = input.nowMs ?? Date.now()
     const phone = normalizePhone(input.phone)
     const name = String(input.name || "").trim().slice(0, 120)
     if (!phone) throw new AgendaError("Teléfono no válido.")
     if (!name) throw new AgendaError("Falta el nombre del cliente.")
-    const zone = parseZone(input.zone)
-    if (zone === undefined) throw new AgendaError("Zona no válida: usa manos, pies o ambos.")
-    const service = await activeService(input.serviceId)
-    const serviceLabel = serviceWithZone(service.name, zone)
-    const problem = startProblem(input.date, input.time, service.durationMinutes, nowMs)
+    const booking = await resolveBooking(input)
+    const { service, label: serviceLabel } = booking
+    const problem = startProblem(input.date, input.time, booking.duration, nowMs)
     if (problem) throw new AgendaError(problem, 409)
-    const candidates = await resolveStylists(service.id, input.stylist)
+    const candidates = await resolveStylists(booking.serviceIds, input.stylist)
     if ((await upcomingFor(phone, nowMs)).length >= MAX_ACTIVE_BOT_APPOINTMENTS) {
         throw new AgendaError(`Ese número ya tiene ${MAX_ACTIVE_BOT_APPOINTMENTS} citas próximas.`, 409)
     }
@@ -142,14 +171,14 @@ export async function bookFromBot(input: { phone: string; name: string; serviceI
         const busy = await tx.select({ stylist: appointments.stylist, time: appointments.time, duration: appointments.duration })
             .from(appointments)
             .where(and(eq(appointments.date, input.date), ne(appointments.status, "cancelada")))
-        const [stylist] = freeStylists(candidates, busy, timeToMinutes(input.time), service.durationMinutes)
+        const [stylist] = freeStylists(candidates, busy, timeToMinutes(input.time), booking.duration)
         if (!stylist) throw new AgendaError("Ese horario ya no está disponible.", 409)
         const now = new Date(nowMs).toISOString()
         const [row] = await tx.insert(appointments).values({
             id: crypto.randomUUID(),
             date: input.date,
             time: input.time,
-            duration: service.durationMinutes,
+            duration: booking.duration,
             details: `Agendada por WhatsApp: ${serviceLabel}`,
             stylist,
             status: "pendiente",
