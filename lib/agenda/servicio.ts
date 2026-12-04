@@ -55,11 +55,13 @@ async function activeService(serviceId: string) {
 // optionally narrowed to the one the client asked for.
 async function resolveStylists(serviceIds: string[], preferred?: string | null) {
     await ensureAgendaSchema()
-    const [team, assignments, existing] = await Promise.all([
+    const [everyone, assignments, existing] = await Promise.all([
         listEmployees(true),
         db.select().from(employeeServices),
         db.select({ id: services.id }).from(services).where(eq(services.active, true)),
     ])
+    // Employees hidden from the bot are never offered nor named to the client.
+    const team = everyone.filter((e) => e.inBot)
     const activeIds = new Set(existing.map((r) => r.id))
     const stylists = serviceIds
         .map((id) => stylistsForService(team, assignments, id, activeIds))
@@ -74,9 +76,12 @@ async function resolveStylists(serviceIds: string[], preferred?: string | null) 
     const match = stylists.find((s) => s.toLowerCase() === wanted)
     if (match) return [match]
     const exists = team.some((e) => e.name.toLowerCase() === wanted)
+    const hidden = !exists && everyone.some((e) => e.name.toLowerCase() === wanted)
     throw new AgendaError(exists
         ? `${preferred} no hace este servicio. Lo hacen: ${stylists.join(", ")}.`
-        : `No hay una empleada activa llamada ${preferred}. Este servicio lo hacen: ${stylists.join(", ")}.`, 404)
+        : hidden
+            ? `Con ${preferred} no se agenda por WhatsApp. Este servicio lo hacen: ${stylists.join(", ")}.`
+            : `No hay una empleada activa llamada ${preferred}. Este servicio lo hacen: ${stylists.join(", ")}.`, 404)
 }
 
 async function busyOn(dates: string[]) {

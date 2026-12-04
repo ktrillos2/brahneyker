@@ -111,6 +111,22 @@ export async function deleteEmployee(id: string) {
     }
 }
 
+// Shows or hides an employee in the WhatsApp bot (she stays in the admin agenda either way).
+export async function setEmployeeInBot(id: string, inBot: boolean) {
+    await verifySession()
+    if (typeof id !== "string" || !id || typeof inBot !== "boolean") return { error: "Datos no válidos" }
+    try {
+        await ensureEmployeesTable()
+        const updated = await db.update(employees).set({ inBot }).where(eq(employees.id, id)).returning({ id: employees.id })
+        if (!updated.length) return { error: "Empleada no encontrada" }
+        revalidateEmployeeViews()
+        return { success: true }
+    } catch (error) {
+        console.error("Set employee in bot error:", error)
+        return { error: "Error al actualizar empleada" }
+    }
+}
+
 const MAX_SERVICES_PER_EMPLOYEE = 100
 
 // Replaces the services an employee does. None marked means she is offered for every service.

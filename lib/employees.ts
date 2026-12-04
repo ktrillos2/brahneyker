@@ -15,8 +15,14 @@ export function ensureEmployeesTable() {
             name text NOT NULL UNIQUE,
             active integer DEFAULT 1 NOT NULL,
             sort_order integer DEFAULT 0 NOT NULL,
+            in_bot integer DEFAULT 1 NOT NULL,
             created_at text DEFAULT (CURRENT_TIMESTAMP)
         )`)
+        // Tables created before the "show in the bot" option get the column (every employee stays visible).
+        const columns = await db.all<{ name: string }>(sql`PRAGMA table_info(employees)`)
+        if (!columns.some((c) => c.name === "in_bot")) {
+            await db.run(sql`ALTER TABLE employees ADD COLUMN in_bot integer DEFAULT 1 NOT NULL`)
+        }
         const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(employees)
         if (count === 0) {
             await db.insert(employees)

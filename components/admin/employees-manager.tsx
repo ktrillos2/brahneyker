@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation"
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
-import { createEmployee, deleteEmployee, moveEmployee, renameEmployee, setEmployeeServices } from "@/app/actions/employees"
+import { createEmployee, deleteEmployee, moveEmployee, renameEmployee, setEmployeeInBot, setEmployeeServices } from "@/app/actions/employees"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 
 interface Employee {
     id: string
     name: string
+    inBot: boolean
 }
 
 interface Service {
@@ -96,6 +98,7 @@ export function EmployeesManager({ employees, services, assignments }: { employe
                 </p>
                 <p className="text-muted-foreground mt-1">
                     Marca los servicios que hace cada una: el bot de WhatsApp solo ofrece sus horarios para esos servicios.
+                    Si una empleada no debe aparecer en el bot, apaga &quot;Mostrar en el bot de WhatsApp&quot;.
                 </p>
             </div>
 
@@ -183,7 +186,24 @@ export function EmployeesManager({ employees, services, assignments }: { employe
                             </>
                         )}
                     </div>
-                    {activeServices.length > 0 && (
+                    <label className="pl-8 flex items-center gap-2 text-sm">
+                        <Switch
+                            checked={employee.inBot}
+                            disabled={busy}
+                            onCheckedChange={(checked) => run(
+                                () => setEmployeeInBot(employee.id, checked),
+                                checked ? `${employee.name} aparece en el bot` : `${employee.name} ya no aparece en el bot`,
+                            )}
+                            aria-label={`Mostrar a ${employee.name} en el bot`}
+                        />
+                        <span>Mostrar en el bot de WhatsApp</span>
+                    </label>
+                    {!employee.inBot && (
+                        <p className="pl-8 text-xs text-muted-foreground">
+                            El bot no ofrece su agenda ni habla de ella. Sigue apareciendo en la agenda del panel.
+                        </p>
+                    )}
+                    {employee.inBot && activeServices.length > 0 && (
                         <div className="pl-8 space-y-1.5">
                             <p className="text-xs text-muted-foreground">
                                 {marked.length ? "Servicios que hace:" : "Sin servicios marcados: el bot la ofrece para todos."}

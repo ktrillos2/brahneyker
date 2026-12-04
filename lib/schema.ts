@@ -132,6 +132,8 @@ export const employees = sqliteTable("employees", {
     name: text("name").notNull().unique(),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
+    // false: the WhatsApp bot never offers her nor mentions her; she still shows in the admin agenda
+    inBot: integer("in_bot", { mode: "boolean" }).notNull().default(true),
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 })
 
