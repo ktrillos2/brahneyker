@@ -150,7 +150,7 @@ export function durationLabel(minutes: number) {
 }
 
 // Employees who do a service: those with it marked, plus those with no services marked (they do everything).
-// Assignments to services that no longer exist are ignored.
+// Assignments to services that no longer exist or are inactive are ignored (pass only active service ids).
 export function stylistsForService(
     employees: { id: string; name: string }[],
     assignments: { employeeId: string; serviceId: string }[],

@@ -57,7 +57,7 @@ async function resolveStylists(serviceId: string, preferred?: string | null) {
     const [team, assignments, existing] = await Promise.all([
         listEmployees(true),
         db.select().from(employeeServices),
-        db.select({ id: services.id }).from(services),
+        db.select({ id: services.id }).from(services).where(eq(services.active, true)),
     ])
     const stylists = stylistsForService(team, assignments, serviceId, new Set(existing.map((r) => r.id)))
     if (!stylists.length) throw new AgendaError("Por ahora ninguna empleada tiene este servicio en su agenda.", 409)

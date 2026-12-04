@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
@@ -65,15 +65,21 @@ export function EmployeesManager({ employees, services, assignments }: { employe
         if (await run(() => renameEmployee(id, editName), "Nombre actualizado")) setEditingId(null)
     }
 
+    // Only active services count, same as the bot: a deactivated service never hides an employee.
     const activeServices = services.filter((s) => s.active)
-    const existing = new Set(services.map((s) => s.id))
+    const activeIds = new Set(activeServices.map((s) => s.id))
+    // Local copy so quick successive clicks build on each other instead of on stale props.
+    const [marks, setMarks] = useState(assignments)
+    useEffect(() => setMarks(assignments), [assignments])
     const servicesOf = (employeeId: string) =>
-        assignments.filter((a) => a.employeeId === employeeId && existing.has(a.serviceId)).map((a) => a.serviceId)
+        marks.filter((a) => a.employeeId === employeeId && activeIds.has(a.serviceId)).map((a) => a.serviceId)
 
-    const toggleService = (employee: Employee, serviceId: string) => {
+    const toggleService = async (employee: Employee, serviceId: string) => {
         const current = servicesOf(employee.id)
         const next = current.includes(serviceId) ? current.filter((id) => id !== serviceId) : [...current, serviceId]
-        run(() => setEmployeeServices(employee.id, next))
+        const previous = marks
+        setMarks([...marks.filter((a) => a.employeeId !== employee.id), ...next.map((id) => ({ employeeId: employee.id, serviceId: id }))])
+        if (!(await run(() => setEmployeeServices(employee.id, next)))) setMarks(previous)
     }
 
     const handleDelete = async (employee: Employee) => {
