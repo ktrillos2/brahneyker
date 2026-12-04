@@ -74,7 +74,7 @@ const generateTimeSlots = (startHour: number, endHour: number, intervalMinutes: 
   return slots
 }
 
-const modalTimeSlots = generateTimeSlots(8, 19, 15)
+const modalTimeSlots = generateTimeSlots(8, 20, 15) // the afternoon shift closes at 8:00 p.m.
 
 // Every appointment uses the salon's gold; a cancelled one is only dimmed.
 const appointmentStyle = (status: Appointment["status"]) =>

@@ -180,7 +180,7 @@ export function ServicesManager({ services }: { services: Service[] }) {
             </ul>
 
             <p className="text-sm text-muted-foreground">
-                El bot ofrece horarios de lunes a sábado de 8:00 a.m. a 7:00 p.m. y el domingo de 9:00 a.m. a 1:00 p.m. La cita debe terminar antes del cierre: entre semana, un servicio de 3 h se puede agendar hasta las 4:00 p.m.
+                El bot ofrece horarios de lunes a sábado de 8:30 a.m. a 12:00 p.m. y de 2:00 p.m. a 8:00 p.m., y los domingos y festivos de 9:00 a.m. a 12:00 p.m. La cita debe terminar antes de cada cierre: en la mañana, un servicio de 2 h se puede agendar hasta las 10:00 a.m.
             </p>
         </section>
     )
