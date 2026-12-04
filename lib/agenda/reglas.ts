@@ -1,8 +1,15 @@
 // Pure scheduling rules of the WhatsApp agenda (no database), shared by the API and its tests.
 // The salon works in Colombia (UTC-5, no daylight saving time).
 
-export const OPENING_MINUTES = 8 * 60
-export const CLOSING_MINUTES = 19 * 60 // appointments must end by 7:00 p.m.
+import { isHoliday } from "./festivos.ts"
+
+// Working shifts in minutes from midnight. An appointment must start and end inside one shift.
+export interface Shift { open: number; close: number }
+export const WEEKDAY_SHIFTS: Shift[] = [
+    { open: 8 * 60 + 30, close: 12 * 60 },
+    { open: 14 * 60, close: 20 * 60 },
+]
+export const SUNDAY_SHIFTS: Shift[] = [{ open: 9 * 60, close: 12 * 60 }] // also public holidays
 export const SLOT_STEP_MINUTES = 30
 export const MIN_LEAD_MINUTES = 60 // earliest bookable start from now, so the 30-minute reminder makes sense
 export const MAX_DAYS_AHEAD = 60
@@ -44,6 +51,17 @@ export const minutesToTime = (minutes: number) =>
 // Epoch milliseconds of a Bogotá local date and time.
 export const startEpoch = (date: string, time: string) => Date.parse(`${date}T${time}:00-05:00`)
 
+export const shiftsFor = (date: string): Shift[] =>
+    new Date(`${date}T00:00:00Z`).getUTCDay() === 0 || isHoliday(date) ? SUNDAY_SHIFTS : WEEKDAY_SHIFTS
+
+const clock = (minutes: number) => {
+    const h = Math.floor(minutes / 60)
+    const m = String(minutes % 60).padStart(2, "0")
+    return `${h % 12 || 12}:${m} ${h < 12 ? "a.m." : "p.m."}`
+}
+export const hoursLabel = (date: string) =>
+    shiftsFor(date).map((s) => `de ${clock(s.open)} a ${clock(s.close)}`).join(" y ")
+
 export const bogotaDate = (epoch: number) => new Date(epoch - 5 * HOUR).toISOString().slice(0, 10)
 
 export function addDays(date: string, days: number) {
@@ -82,11 +100,13 @@ export interface Slot { time: string; stylists: string[] }
 // Free start times of one day for a service, every 30 minutes, inside opening hours and after the minimum lead time.
 export function daySlots(date: string, duration: number, stylists: string[], busy: BusyBlock[], nowMs: number): Slot[] {
     const slots: Slot[] = []
-    for (let start = OPENING_MINUTES; start + duration <= CLOSING_MINUTES; start += SLOT_STEP_MINUTES) {
-        const time = minutesToTime(start)
-        if (startEpoch(date, time) < nowMs + MIN_LEAD_MINUTES * MINUTE) continue
-        const free = freeStylists(stylists, busy, start, duration)
-        if (free.length) slots.push({ time, stylists: free })
+    for (const { open, close } of shiftsFor(date)) {
+        for (let start = open; start + duration <= close; start += SLOT_STEP_MINUTES) {
+            const time = minutesToTime(start)
+            if (startEpoch(date, time) < nowMs + MIN_LEAD_MINUTES * MINUTE) continue
+            const free = freeStylists(stylists, busy, start, duration)
+            if (free.length) slots.push({ time, stylists: free })
+        }
     }
     return slots
 }
@@ -96,7 +116,9 @@ export function startProblem(date: string, time: string, duration: number, nowMs
     if (!isDate(date) || !isTime(time)) return "Fecha u hora no válida."
     const start = timeToMinutes(time)
     if (start % SLOT_STEP_MINUTES !== 0) return "Las citas empiezan en punto o a la media hora."
-    if (start < OPENING_MINUTES || start + duration > CLOSING_MINUTES) return "El horario de atención es de 8:00 a.m. a 7:00 p.m."
+    if (!shiftsFor(date).some((s) => start >= s.open && start + duration <= s.close)) {
+        return `Ese día se atiende ${hoursLabel(date)}, y la cita debe terminar antes de cada cierre.`
+    }
     const epoch = startEpoch(date, time)
     if (epoch < nowMs + MIN_LEAD_MINUTES * MINUTE) return "Ese horario ya no se puede agendar."
     // Same calendar-day limit as the availability shown to the client.

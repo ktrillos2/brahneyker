@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { holidays } from "./festivos.ts"
 import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, type AgendaAppointment } from "./reglas.ts"
 
 const MIN = 60_000
@@ -18,10 +19,12 @@ test("Bogotá times are UTC-5", () => {
     assert.equal(new Date(startEpoch("2026-12-10", "08:00")).toISOString(), "2026-12-10T13:00:00.000Z")
 })
 
-test("slots stay between 8 a.m. and 7 p.m. and the service must end by closing", () => {
+test("weekday slots fit in 8:30-12:00 or 2:00-8:00 p.m. and the service must end by each closing", () => {
     const slots = daySlots("2026-12-10", 180, ["Ana"], [], EARLY)
-    assert.equal(slots[0].time, "08:00")
-    assert.equal(slots.at(-1)!.time, "16:00")
+    assert.deepEqual(slots.map((s) => s.time).slice(0, 3), ["08:30", "09:00", "14:00"])
+    assert.equal(slots.at(-1)!.time, "17:00")
+    assert.deepEqual(daySlots("2026-12-10", 60, ["Ana"], [], EARLY).filter((s) => s.time < "13:00").at(-1)!.time, "11:00")
+    assert.deepEqual(daySlots("2026-12-10", 120, ["Ana"], [], EARLY).filter((s) => s.time < "13:00").at(-1)!.time, "10:00")
     assert.ok(slots.every((s) => s.time.endsWith(":00") || s.time.endsWith(":30")))
 })
 
@@ -31,15 +34,16 @@ test("busy stylists are skipped and another free stylist is offered", () => {
     assert.deepEqual(freeStylists(["Ana"], busy, 11 * 60, 60), ["Ana"])
     const slots = daySlots("2026-12-10", 60, ["Ana"], busy, EARLY)
     assert.ok(!slots.some((s) => ["08:30", "09:00", "10:30"].includes(s.time)))
-    assert.ok(slots.some((s) => s.time === "08:00") && slots.some((s) => s.time === "11:00"))
+    assert.ok(slots.some((s) => s.time === "11:00") && slots.some((s) => s.time === "14:00"))
 })
 
 test("nothing is offered less than an hour from now", () => {
     const now = startEpoch("2026-12-10", "10:10")
-    assert.equal(daySlots("2026-12-10", 60, ["Ana"], [], now)[0].time, "11:30")
+    assert.equal(daySlots("2026-12-10", 60, ["Ana"], [], now)[0].time, "14:00")
     assert.match(startProblem("2026-12-10", "11:00", 60, now)!, /ya no se puede/)
-    assert.equal(startProblem("2026-12-10", "11:30", 60, now), null)
-    assert.match(startProblem("2026-12-10", "18:30", 60, now)!, /8:00 a.m. a 7:00 p.m./)
+    assert.equal(startProblem("2026-12-10", "14:00", 60, now), null)
+    assert.match(startProblem("2026-12-10", "11:30", 60, now)!, /de 8:30 a.m. a 12:00 p.m. y de 2:00 p.m. a 8:00 p.m./)
+    assert.match(startProblem("2026-12-10", "19:30", 60, now)!, /8:00 p.m./)
     assert.match(startProblem("2026-12-10", "12:15", 60, now)!, /media hora/)
 })
 
@@ -100,4 +104,23 @@ test("cada servicio solo lo ofrecen las empleadas que lo hacen", () => {
     assert.deepEqual(stylistsForService(team, asignadas, "cabello", existentes), ["Lizday", "Stefanny"])
     // Una asignación a un servicio borrado no cuenta.
     assert.deepEqual(stylistsForService([{ id: "x", name: "Ana" }], [{ employeeId: "x", serviceId: "borrado" }], "unas", existentes), ["Ana"])
+})
+
+test("Sundays and public holidays are open from 9:00 a.m. to 12:00 p.m.", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z")
+    for (const day of ["2026-12-06", "2026-12-08"]) {
+        assert.deepEqual(daySlots(day, 120, ["Ana"], [], now).map((s) => s.time), ["09:00", "09:30", "10:00"])
+        assert.equal(daySlots(day, 60, ["Ana"], [], now).at(-1)!.time, "11:00")
+        assert.match(startProblem(day, "08:30", 60, now)!, /de 9:00 a.m. a 12:00 p.m./)
+    }
+    assert.equal(daySlots("2026-12-06", 300, ["Ana"], [], now).length, 0)
+})
+
+test("Colombian holidays follow the Emiliani law and Easter", () => {
+    const y2026 = holidays(2026)
+    for (const d of ["2026-01-01", "2026-01-12", "2026-03-23", "2026-04-02", "2026-04-03", "2026-05-18", "2026-06-08", "2026-06-15", "2026-12-08", "2026-12-25"]) {
+        assert.ok(y2026.has(d), d)
+    }
+    assert.ok(!y2026.has("2026-01-06") && !y2026.has("2026-12-10"))
+    assert.equal(y2026.size, 18)
 })

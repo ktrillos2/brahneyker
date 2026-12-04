@@ -2,19 +2,22 @@
 
 import { db } from "@/lib/db"
 import { appointments, services } from "@/lib/schema"
-import { eq, desc, and, ne } from "drizzle-orm"
+import { eq, asc, and, ne, gte, lte } from "drizzle-orm"
 import { verifySession } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { ensureAgendaSchema } from "@/lib/agenda/setup"
-import { normalizePhone } from "@/lib/agenda/reglas"
+import { addDays, isDate, normalizePhone } from "@/lib/agenda/reglas"
 
-export async function getAppointments() {
-    // Public access for now to let anyone view? No, usually admin only.
-    // But maybe for checking availability?
-    // Let's assume admin only for full list management.
+// Appointments of a date range (the week shown in the agenda), never the whole history.
+const MAX_RANGE_DAYS = 62
+
+export async function getAppointments(from: string, to: string) {
     await verifySession()
+    if (!isDate(from) || !isDate(to) || from > to || to > addDays(from, MAX_RANGE_DAYS)) return []
     await ensureAgendaSchema()
-    return await db.select().from(appointments).orderBy(desc(appointments.createdAt))
+    return await db.select().from(appointments)
+        .where(and(gte(appointments.date, from), lte(appointments.date, to)))
+        .orderBy(asc(appointments.date), asc(appointments.time))
 }
 
 type CurrentAppointment = { serviceId: string | null } | undefined
