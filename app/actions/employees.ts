@@ -1,11 +1,12 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { appointments, dailyOperations, employees } from "@/lib/schema"
-import { eq, sql } from "drizzle-orm"
+import { appointments, dailyOperations, employeeServices, employees, services } from "@/lib/schema"
+import { eq, inArray, sql } from "drizzle-orm"
 import { verifySession } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { ensureEmployeesTable, listEmployees } from "@/lib/employees"
+import { ensureAgendaSchema } from "@/lib/agenda/setup"
 
 function revalidateEmployeeViews() {
     revalidatePath("/admin/dashboard/empleadas")
@@ -97,11 +98,46 @@ export async function deleteEmployee(id: string) {
     await verifySession()
     try {
         await ensureEmployeesTable()
-        await db.delete(employees).where(eq(employees.id, id))
+        await ensureAgendaSchema()
+        await db.batch([
+            db.delete(employeeServices).where(eq(employeeServices.employeeId, id)),
+            db.delete(employees).where(eq(employees.id, id)),
+        ])
         revalidateEmployeeViews()
         return { success: true }
     } catch (error) {
         console.error("Delete employee error:", error)
         return { error: "Error al eliminar empleada" }
+    }
+}
+
+const MAX_SERVICES_PER_EMPLOYEE = 100
+
+// Replaces the services an employee does. None marked means she is offered for every service.
+export async function setEmployeeServices(id: string, rawServiceIds: unknown) {
+    await verifySession()
+    if (typeof id !== "string" || !id) return { error: "Empleada no encontrada" }
+    if (!Array.isArray(rawServiceIds) || rawServiceIds.length > MAX_SERVICES_PER_EMPLOYEE) return { error: "Servicios no válidos" }
+    const wanted = [...new Set(rawServiceIds.filter((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 64))]
+
+    try {
+        await ensureEmployeesTable()
+        await ensureAgendaSchema()
+        const employee = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, id)).get()
+        if (!employee) return { error: "Empleada no encontrada" }
+        const valid = wanted.length
+            ? (await db.select({ id: services.id }).from(services).where(inArray(services.id, wanted))).map((r) => r.id)
+            : []
+        if (valid.length !== wanted.length) return { error: "Uno de los servicios ya no existe; recarga la página" }
+
+        await db.batch([
+            db.delete(employeeServices).where(eq(employeeServices.employeeId, id)),
+            ...valid.map((serviceId) => db.insert(employeeServices).values({ employeeId: id, serviceId })),
+        ] as [any, ...any[]])
+        revalidateEmployeeViews()
+        return { success: true }
+    } catch (error) {
+        console.error("Set employee services error:", error)
+        return { error: "Error al guardar los servicios" }
     }
 }

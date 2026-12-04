@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core"
+import { sqliteTable, text, integer, real, primaryKey } from "drizzle-orm/sqlite-core"
 import { sql } from "drizzle-orm"
 
 // Users Table (Admin)
@@ -134,6 +134,12 @@ export const employees = sqliteTable("employees", {
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: text("created_at").default(sql`(CURRENT_TIMESTAMP)`),
 })
+
+// Services each employee does. An employee with none marked is offered for every service.
+export const employeeServices = sqliteTable("employee_services", {
+    employeeId: text("employee_id").notNull(),
+    serviceId: text("service_id").notNull(),
+}, (t) => [primaryKey({ columns: [t.employeeId, t.serviceId] })])
 
 // Daily Closures Table (a closed day can no longer be edited)
 export const dailyClosures = sqliteTable("daily_closures", {

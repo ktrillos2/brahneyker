@@ -43,6 +43,11 @@ export function ensureAgendaSchema() {
                 }
             }
         }
+        await db.run(sql`CREATE TABLE IF NOT EXISTS employee_services (
+            employee_id text NOT NULL,
+            service_id text NOT NULL,
+            PRIMARY KEY (employee_id, service_id)
+        )`)
         await db.run(sql`CREATE TABLE IF NOT EXISTS client_feedback (
             id text PRIMARY KEY NOT NULL,
             appointment_id text NOT NULL UNIQUE,

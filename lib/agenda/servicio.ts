@@ -1,10 +1,10 @@
 import { db } from "@/lib/db"
-import { appointments, clientFeedback, services } from "@/lib/schema"
+import { appointments, clientFeedback, employeeServices, services } from "@/lib/schema"
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
-import { getActiveEmployeeNames } from "@/lib/employees"
+import { listEmployees } from "@/lib/employees"
 import { ensureAgendaSchema } from "./setup"
 import {
-    addDays, bogotaDate, daySlots, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, shouldCancelUnconfirmed,
+    addDays, bogotaDate, daySlots, stylistsForService, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, shouldCancelUnconfirmed,
     startEpoch, startProblem, timeToMinutes, type Slot, type TaskKind,
 } from "./reglas"
 
@@ -51,12 +51,24 @@ async function activeService(serviceId: string) {
     return service
 }
 
-async function resolveStylists(preferred?: string | null) {
-    const stylists = await getActiveEmployeeNames()
+// Active employees who do the service, optionally narrowed to the one the client asked for.
+async function resolveStylists(serviceId: string, preferred?: string | null) {
+    await ensureAgendaSchema()
+    const [team, assignments, existing] = await Promise.all([
+        listEmployees(true),
+        db.select().from(employeeServices),
+        db.select({ id: services.id }).from(services),
+    ])
+    const stylists = stylistsForService(team, assignments, serviceId, new Set(existing.map((r) => r.id)))
+    if (!stylists.length) throw new AgendaError("Por ahora ninguna empleada tiene este servicio en su agenda.", 409)
     if (!preferred) return stylists
-    const match = stylists.find((s) => s.toLowerCase() === preferred.trim().toLowerCase())
-    if (!match) throw new AgendaError(`No hay una estilista activa llamada ${preferred}. Las estilistas son: ${stylists.join(", ")}.`, 404)
-    return [match]
+    const wanted = preferred.trim().toLowerCase()
+    const match = stylists.find((s) => s.toLowerCase() === wanted)
+    if (match) return [match]
+    const exists = team.some((e) => e.name.toLowerCase() === wanted)
+    throw new AgendaError(exists
+        ? `${preferred} no hace este servicio. Lo hacen: ${stylists.join(", ")}.`
+        : `No hay una empleada activa llamada ${preferred}. Este servicio lo hacen: ${stylists.join(", ")}.`, 404)
 }
 
 async function busyOn(dates: string[]) {
@@ -70,7 +82,7 @@ async function busyOn(dates: string[]) {
 export async function availability(params: { serviceId: string; from?: string | null; days?: number; stylist?: string | null; nowMs?: number }) {
     const nowMs = params.nowMs ?? Date.now()
     const service = await activeService(params.serviceId)
-    const stylists = await resolveStylists(params.stylist)
+    const stylists = await resolveStylists(service.id, params.stylist)
     const today = bogotaDate(nowMs)
     const from = params.from && params.from > today ? params.from : today
     const lastDay = addDays(today, MAX_DAYS_AHEAD)
@@ -117,7 +129,7 @@ export async function bookFromBot(input: { phone: string; name: string; serviceI
     const service = await activeService(input.serviceId)
     const problem = startProblem(input.date, input.time, service.durationMinutes, nowMs)
     if (problem) throw new AgendaError(problem, 409)
-    const candidates = await resolveStylists(input.stylist)
+    const candidates = await resolveStylists(service.id, input.stylist)
     if ((await upcomingFor(phone, nowMs)).length >= MAX_ACTIVE_BOT_APPOINTMENTS) {
         throw new AgendaError(`Ese número ya tiene ${MAX_ACTIVE_BOT_APPOINTMENTS} citas próximas.`, 409)
     }

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, type AgendaAppointment } from "./reglas.ts"
+import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, type AgendaAppointment } from "./reglas.ts"
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -90,4 +90,14 @@ test("the last bookable day accepts any hour, like the availability shown", () =
     const now = startEpoch("2026-12-10", "08:00")
     assert.equal(startProblem(addDays("2026-12-10", 60), "17:00", 60, now), null)
     assert.match(startProblem(addDays("2026-12-10", 61), "09:00", 60, now)!, /60 días/)
+})
+
+test("cada servicio solo lo ofrecen las empleadas que lo hacen", () => {
+    const team = [{ id: "d", name: "Damaris" }, { id: "l", name: "Lizday" }, { id: "s", name: "Stefanny" }]
+    const asignadas = [{ employeeId: "d", serviceId: "unas" }, { employeeId: "l", serviceId: "cabello" }, { employeeId: "l", serviceId: "borrado" }]
+    const existentes = new Set(["unas", "cabello"])
+    assert.deepEqual(stylistsForService(team, asignadas, "unas", existentes), ["Damaris", "Stefanny"])
+    assert.deepEqual(stylistsForService(team, asignadas, "cabello", existentes), ["Lizday", "Stefanny"])
+    // Una asignación a un servicio borrado no cuenta.
+    assert.deepEqual(stylistsForService([{ id: "x", name: "Ana" }], [{ employeeId: "x", serviceId: "borrado" }], "unas", existentes), ["Ana"])
 })
