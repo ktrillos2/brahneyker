@@ -643,7 +643,7 @@ export default function CitasPage() {
 
               {/* Service: sets the duration from the Servicios section */}
               <div>
-                <label htmlFor="appointment-service" className="text-sm font-medium text-foreground mb-2 block">{formData.zone === "ambos" ? "Servicio para manos" : "Servicio"}</label>
+                <label htmlFor="appointment-service" className="text-sm font-medium text-foreground mb-2 block">{formData.zone === "pies" ? "Servicio para pies" : formData.zone ? "Servicio para manos" : "Servicio"}</label>
                 <select
                   id="appointment-service"
                   value={formData.serviceId}
