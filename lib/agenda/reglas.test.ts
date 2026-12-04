@@ -39,7 +39,7 @@ test("nothing is offered less than an hour from now", () => {
     assert.equal(daySlots("2026-12-10", 60, ["Ana"], [], now)[0].time, "11:30")
     assert.match(startProblem("2026-12-10", "11:00", 60, now)!, /ya no se puede/)
     assert.equal(startProblem("2026-12-10", "11:30", 60, now), null)
-    assert.match(startProblem("2026-12-10", "18:30", 60, now)!, /8:00 a.m. a 7:00 p.m./)
+    assert.match(startProblem("2026-12-10", "18:30", 60, now)!, /de 8:00 a.m. a 7:00 p.m./)
     assert.match(startProblem("2026-12-10", "12:15", 60, now)!, /media hora/)
 })
 
@@ -100,4 +100,15 @@ test("cada servicio solo lo ofrecen las empleadas que lo hacen", () => {
     assert.deepEqual(stylistsForService(team, asignadas, "cabello", existentes), ["Lizday", "Stefanny"])
     // Una asignación a un servicio borrado no cuenta.
     assert.deepEqual(stylistsForService([{ id: "x", name: "Ana" }], [{ employeeId: "x", serviceId: "borrado" }], "unas", existentes), ["Ana"])
+})
+
+test("Sunday is open from 9:00 a.m. to 1:00 p.m.", () => {
+    const sunday = "2026-12-06"
+    const slots = daySlots(sunday, 120, ["Ana"], [], Date.parse("2026-12-01T12:00:00Z"))
+    assert.deepEqual(slots.map((s) => s.time), ["09:00", "09:30", "10:00", "10:30", "11:00"])
+    assert.equal(daySlots(sunday, 300, ["Ana"], [], Date.parse("2026-12-01T12:00:00Z")).length, 0)
+    const now = Date.parse("2026-12-01T12:00:00Z")
+    assert.match(startProblem(sunday, "08:30", 60, now)!, /de 9:00 a.m. a 1:00 p.m./)
+    assert.match(startProblem(sunday, "12:30", 60, now)!, /1:00 p.m./)
+    assert.equal(startProblem(sunday, "12:00", 60, now), null)
 })
