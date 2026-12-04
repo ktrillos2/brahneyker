@@ -1,6 +1,6 @@
 import { db } from "@/lib/db"
 import { appointments, clientFeedback, services } from "@/lib/schema"
-import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { getActiveEmployeeNames } from "@/lib/employees"
 import { ensureAgendaSchema } from "./setup"
 import {
@@ -93,6 +93,19 @@ export async function upcomingFor(rawPhone: string, nowMs = Date.now()) {
         .where(and(eq(appointments.clientPhone, phone), gte(appointments.date, bogotaDate(nowMs)), ne(appointments.status, "cancelada")))
         .orderBy(asc(appointments.date), asc(appointments.time))
     return rows.filter((a) => startEpoch(a.date, a.time) + (a.duration || 60) * 60_000 > nowMs).map(publicAppointment)
+}
+
+// The name the salon already has for this phone (latest appointment that has one), so the bot does not ask again.
+export async function knownNameFor(rawPhone: string) {
+    const phone = normalizePhone(rawPhone)
+    if (!phone) throw new AgendaError("Teléfono no válido.")
+    await ensureAgendaSchema()
+    const row = await db.select({ name: appointments.clientName }).from(appointments)
+        .where(and(eq(appointments.clientPhone, phone), sql`trim(coalesce(${appointments.clientName}, '')) <> ''`))
+        // The most recently saved name wins (a later booking may correct an earlier one).
+        .orderBy(desc(appointments.createdAt), desc(appointments.date), desc(appointments.time))
+        .limit(1).get()
+    return row?.name?.trim() || null
 }
 
 export async function bookFromBot(input: { phone: string; name: string; serviceId: string; date: string; time: string; stylist?: string | null; nowMs?: number }) {
