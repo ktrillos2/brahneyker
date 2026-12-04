@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, type AgendaAppointment } from "./reglas.ts"
+import { addDays, daySlots, dueTasks, freeStylists, isDate, normalizePhone, parseZone, serviceWithZone, shouldCancelUnconfirmed, startEpoch, startProblem, stylistsForService, zoneOf, type AgendaAppointment } from "./reglas.ts"
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -100,4 +100,19 @@ test("cada servicio solo lo ofrecen las empleadas que lo hacen", () => {
     assert.deepEqual(stylistsForService(team, asignadas, "cabello", existentes), ["Lizday", "Stefanny"])
     // Una asignación a un servicio borrado no cuenta.
     assert.deepEqual(stylistsForService([{ id: "x", name: "Ana" }], [{ employeeId: "x", serviceId: "borrado" }], "unas", existentes), ["Ana"])
+})
+
+test("zones: hands, feet or both", () => {
+    assert.equal(parseZone("manos"), "manos")
+    assert.equal(parseZone(" Pies "), "pies")
+    assert.equal(parseZone("Manos y pies"), "ambos")
+    assert.equal(parseZone("AMBOS"), "ambos")
+    assert.equal(parseZone(""), null)
+    assert.equal(parseZone(undefined), null)
+    assert.equal(parseZone("cabello"), undefined)
+    assert.equal(parseZone("toString"), undefined)
+    assert.equal(serviceWithZone("Polygel", "pies"), "Polygel - Pies")
+    assert.equal(serviceWithZone("Polygel", null), "Polygel")
+    assert.equal(zoneOf("Polygel - Manos y pies", "Polygel"), "ambos")
+    assert.equal(zoneOf("Polygel", "Polygel"), null)
 })

@@ -6,7 +6,7 @@ import { eq, desc, and, ne } from "drizzle-orm"
 import { verifySession } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { ensureAgendaSchema } from "@/lib/agenda/setup"
-import { normalizePhone } from "@/lib/agenda/reglas"
+import { normalizePhone, parseZone, serviceWithZone } from "@/lib/agenda/reglas"
 
 export async function getAppointments() {
     // Public access for now to let anyone view? No, usually admin only.
@@ -30,8 +30,11 @@ async function clientFields(data: any, current?: CurrentAppointment) {
     const service = serviceId ? await db.select().from(services).where(eq(services.id, serviceId)).get() : null
     const keepsDeletedService = !!serviceId && !service && serviceId === current?.serviceId
     if (serviceId && !service && !keepsDeletedService) return { error: "El servicio ya no existe" }
+    // Hands, feet or both: saved with the service name, e.g. "Polygel - Pies"
+    const zone = parseZone(data.zone)
+    if (zone === undefined) return { error: "Zona no válida" }
     const serviceFields = service
-        ? { serviceId: service.id, serviceType: service.name, serviceDetail: service.name }
+        ? { serviceId: service.id, serviceType: service.name, serviceDetail: serviceWithZone(service.name, zone) }
         : keepsDeletedService
             ? {}
             // Removing a catalog service also clears its name, so the bot no longer reports it.

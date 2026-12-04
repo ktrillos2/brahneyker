@@ -4,8 +4,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-o
 import { listEmployees } from "@/lib/employees"
 import { ensureAgendaSchema } from "./setup"
 import {
-    addDays, bogotaDate, daySlots, stylistsForService, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, shouldCancelUnconfirmed,
-    startEpoch, startProblem, timeToMinutes, type Slot, type TaskKind,
+    addDays, bogotaDate, daySlots, stylistsForService, dueTasks, freeStylists, MAX_DAYS_AHEAD, normalizePhone, parseZone, serviceWithZone,
+    shouldCancelUnconfirmed, startEpoch, startProblem, timeToMinutes, type Slot, type TaskKind,
 } from "./reglas"
 
 export class AgendaError extends Error {
@@ -120,13 +120,16 @@ export async function knownNameFor(rawPhone: string) {
     return row?.name?.trim() || null
 }
 
-export async function bookFromBot(input: { phone: string; name: string; serviceId: string; date: string; time: string; stylist?: string | null; nowMs?: number }) {
+export async function bookFromBot(input: { phone: string; name: string; serviceId: string; date: string; time: string; stylist?: string | null; zone?: unknown; nowMs?: number }) {
     const nowMs = input.nowMs ?? Date.now()
     const phone = normalizePhone(input.phone)
     const name = String(input.name || "").trim().slice(0, 120)
     if (!phone) throw new AgendaError("Teléfono no válido.")
     if (!name) throw new AgendaError("Falta el nombre del cliente.")
+    const zone = parseZone(input.zone)
+    if (zone === undefined) throw new AgendaError("Zona no válida: usa manos, pies o ambos.")
     const service = await activeService(input.serviceId)
+    const serviceLabel = serviceWithZone(service.name, zone)
     const problem = startProblem(input.date, input.time, service.durationMinutes, nowMs)
     if (problem) throw new AgendaError(problem, 409)
     const candidates = await resolveStylists(service.id, input.stylist)
@@ -147,13 +150,13 @@ export async function bookFromBot(input: { phone: string; name: string; serviceI
             date: input.date,
             time: input.time,
             duration: service.durationMinutes,
-            details: `Agendada por WhatsApp: ${service.name}`,
+            details: `Agendada por WhatsApp: ${serviceLabel}`,
             stylist,
             status: "pendiente",
             clientName: name,
             clientPhone: phone,
             serviceType: service.name,
-            serviceDetail: service.name,
+            serviceDetail: serviceLabel,
             serviceId: service.id,
             source: "bot",
             whatsappReminders: true,

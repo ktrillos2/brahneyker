@@ -165,3 +165,31 @@ export function stylistsForService(
     }
     return employees.filter((e) => !marked.has(e.id) || marked.get(e.id)!.has(serviceId)).map((e) => e.name)
 }
+
+// Nail services can be booked for the hands, the feet or both.
+export const ZONES = { manos: "Manos", pies: "Pies", ambos: "Manos y pies" } as const
+export type Zone = keyof typeof ZONES
+
+// Accepts the zone key or its name, ignoring case and accents ("Manos y pies" and "ambos" mean the same).
+// Returns null when nothing was given and undefined when the value is not a zone.
+export function parseZone(v: unknown): Zone | null | undefined {
+    if (v == null || v === "") return null
+    if (typeof v !== "string") return undefined
+    const key = v.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    if (key === "manos") return "manos"
+    if (key === "pies") return "pies"
+    if (key === "ambos" || key === "manos y pies") return "ambos"
+    return undefined
+}
+
+// How the service is shown and stored: "Polygel - Pies". Without a zone, just the service name.
+export const serviceWithZone = (name: string, zone: Zone | null) => (zone ? `${name} - ${ZONES[zone]}` : name)
+
+// The zone saved in an appointment's service text, if any.
+export function zoneOf(serviceDetail: string | null | undefined, serviceName: string | null | undefined): Zone | null {
+    if (!serviceDetail || !serviceName) return null
+    for (const zone of Object.keys(ZONES) as Zone[]) {
+        if (serviceDetail === serviceWithZone(serviceName, zone)) return zone
+    }
+    return null
+}

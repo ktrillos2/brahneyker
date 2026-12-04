@@ -10,13 +10,14 @@ export const GET = agendaRoute(async (req: Request) => {
     return { citas, nombre }
 })
 
-// POST { telefono, nombre, servicioId, fecha, hora, estilista? }: books the appointment if the time is still free.
+// POST { telefono, nombre, servicioId, fecha, hora, estilista?, zona? }: books the appointment if the time is still free.
+// zona: "manos", "pies" or "ambos" (optional); it is saved with the service, e.g. "Polygel - Pies".
 export const POST = agendaRoute(async (req: Request) => {
     const b = await jsonBody(req)
     return {
         cita: await bookFromBot({
             phone: text(b.telefono, 20), name: text(b.nombre, 120), serviceId: text(b.servicioId, 64),
-            date: text(b.fecha, 10), time: text(b.hora, 5), stylist: text(b.estilista, 80) || null,
+            date: text(b.fecha, 10), time: text(b.hora, 5), stylist: text(b.estilista, 80) || null, zone: b.zona,
         }),
     }
 })

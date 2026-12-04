@@ -19,7 +19,7 @@ import {
 import { getAppointments, createAppointment, updateAppointment, deleteAppointment } from "../../../actions/appointments"
 import { getEmployees } from "../../../actions/employees"
 import { getServices } from "../../../actions/services"
-import { durationLabel } from "@/lib/agenda/reglas"
+import { durationLabel, ZONES, zoneOf, type Zone } from "@/lib/agenda/reglas"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 
 // Stylist names come from the Empleadas section
@@ -151,6 +151,7 @@ export default function CitasPage() {
     details: "",
     stylist: "" as StylistName,
     serviceId: "",
+    zone: "" as Zone | "",
     clientName: "",
     clientPhone: "",
   })
@@ -238,6 +239,7 @@ export default function CitasPage() {
         details: appointment.details,
         stylist: appointment.stylist as StylistName,
         serviceId: appointment.serviceId || "",
+        zone: zoneOf(appointment.serviceDetail, appointment.serviceType) || "",
         clientName: appointment.clientName || "",
         clientPhone: appointment.clientPhone || "",
       })
@@ -257,6 +259,7 @@ export default function CitasPage() {
         details: "",
         stylist: stylist || stylists[0] || "",
         serviceId: "",
+        zone: "",
         clientName: "",
         clientPhone: "",
       })
@@ -645,6 +648,28 @@ export default function CitasPage() {
                   ))}
                 </select>
               </div>
+
+              {/* Zone: the service can be for the hands, the feet or both */}
+              {formData.serviceId && (
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-2 block">Manos o pies</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {([["", "Sin especificar"], ...Object.entries(ZONES)] as [Zone | "", string][]).map(([zone, label]) => (
+                      <button
+                        type="button"
+                        key={zone || "none"}
+                        onClick={() => setFormData({ ...formData, zone })}
+                        className={`py-2 px-1 text-center rounded-lg border text-xs sm:text-sm font-medium transition-colors ${formData.zone === zone
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-card text-foreground border-border hover:bg-muted"
+                          }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Client: with a WhatsApp number the client gets the confirmation and reminders */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
