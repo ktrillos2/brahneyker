@@ -102,7 +102,8 @@ export async function knownNameFor(rawPhone: string) {
     await ensureAgendaSchema()
     const row = await db.select({ name: appointments.clientName }).from(appointments)
         .where(and(eq(appointments.clientPhone, phone), sql`trim(coalesce(${appointments.clientName}, '')) <> ''`))
-        .orderBy(desc(appointments.date), desc(appointments.time))
+        // The most recently saved name wins (a later booking may correct an earlier one).
+        .orderBy(desc(appointments.createdAt), desc(appointments.date), desc(appointments.time))
         .limit(1).get()
     return row?.name?.trim() || null
 }
