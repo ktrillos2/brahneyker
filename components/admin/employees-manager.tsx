@@ -1,11 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
-import { createEmployee, deleteEmployee, moveEmployee, renameEmployee } from "@/app/actions/employees"
+import { createEmployee, deleteEmployee, moveEmployee, renameEmployee, setEmployeeServices } from "@/app/actions/employees"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -14,7 +14,18 @@ interface Employee {
     name: string
 }
 
-export function EmployeesManager({ employees }: { employees: Employee[] }) {
+interface Service {
+    id: string
+    name: string
+    active: boolean
+}
+
+interface Assignment {
+    employeeId: string
+    serviceId: string
+}
+
+export function EmployeesManager({ employees, services, assignments }: { employees: Employee[]; services: Service[]; assignments: Assignment[] }) {
     const router = useRouter()
     const [newName, setNewName] = useState("")
     const [editingId, setEditingId] = useState<string | null>(null)
@@ -54,6 +65,23 @@ export function EmployeesManager({ employees }: { employees: Employee[] }) {
         if (await run(() => renameEmployee(id, editName), "Nombre actualizado")) setEditingId(null)
     }
 
+    // Only active services count, same as the bot: a deactivated service never hides an employee.
+    const activeServices = services.filter((s) => s.active)
+    const activeIds = new Set(activeServices.map((s) => s.id))
+    // Local copy so quick successive clicks build on each other instead of on stale props.
+    const [marks, setMarks] = useState(assignments)
+    useEffect(() => setMarks(assignments), [assignments])
+    const servicesOf = (employeeId: string) =>
+        marks.filter((a) => a.employeeId === employeeId && activeIds.has(a.serviceId)).map((a) => a.serviceId)
+
+    const toggleService = async (employee: Employee, serviceId: string) => {
+        const current = servicesOf(employee.id)
+        const next = current.includes(serviceId) ? current.filter((id) => id !== serviceId) : [...current, serviceId]
+        const previous = marks
+        setMarks([...marks.filter((a) => a.employeeId !== employee.id), ...next.map((id) => ({ employeeId: employee.id, serviceId: id }))])
+        if (!(await run(() => setEmployeeServices(employee.id, next)))) setMarks(previous)
+    }
+
     const handleDelete = async (employee: Employee) => {
         if (!confirm(`¿Eliminar a ${employee.name}? Sus servicios y citas anteriores se conservan.`)) return
         await run(() => deleteEmployee(employee.id), "Empleada eliminada")
@@ -65,6 +93,9 @@ export function EmployeesManager({ employees }: { employees: Employee[] }) {
                 <h1 className="text-3xl font-bold tracking-tight">Empleadas</h1>
                 <p className="text-muted-foreground">
                     Las empleadas aparecen en la agenda de citas, la facturación diaria, los ingresos y el bot de WhatsApp, en este orden.
+                </p>
+                <p className="text-muted-foreground mt-1">
+                    Marca los servicios que hace cada una: el bot de WhatsApp solo ofrece sus horarios para esos servicios.
                 </p>
             </div>
 
@@ -84,8 +115,11 @@ export function EmployeesManager({ employees }: { employees: Employee[] }) {
                 {employees.length === 0 && (
                     <p className="p-4 text-sm text-muted-foreground">No hay empleadas registradas.</p>
                 )}
-                {employees.map((employee, index) => (
-                    <div key={employee.id} className="flex items-center gap-3 p-3">
+                {employees.map((employee, index) => {
+                    const marked = servicesOf(employee.id)
+                    return (
+                    <div key={employee.id} className="p-3 space-y-3">
+                    <div className="flex items-center gap-3">
                         <div className="flex flex-col">
                             <button
                                 type="button"
@@ -149,7 +183,34 @@ export function EmployeesManager({ employees }: { employees: Employee[] }) {
                             </>
                         )}
                     </div>
-                ))}
+                    {activeServices.length > 0 && (
+                        <div className="pl-8 space-y-1.5">
+                            <p className="text-xs text-muted-foreground">
+                                {marked.length ? "Servicios que hace:" : "Sin servicios marcados: el bot la ofrece para todos."}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Servicios de ${employee.name}`}>
+                                {activeServices.map((service) => {
+                                    const on = marked.includes(service.id)
+                                    return (
+                                        <button
+                                            key={service.id}
+                                            type="button"
+                                            aria-pressed={on}
+                                            disabled={busy}
+                                            onClick={() => toggleService(employee, service.id)}
+                                            className={`min-h-9 rounded-full border px-3 text-xs transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-60 ${on ? "bg-primary text-primary-foreground border-primary" : "bg-transparent text-muted-foreground hover:text-foreground hover:bg-muted"}`}
+                                        >
+                                            {on && <Check className="inline h-3 w-3 mr-1" aria-hidden="true" />}
+                                            {service.name}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
+                    </div>
+                    )
+                })}
             </div>
 
             <div className="text-sm text-muted-foreground space-y-1">

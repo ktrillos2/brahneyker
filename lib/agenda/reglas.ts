@@ -148,3 +148,20 @@ export function durationLabel(minutes: number) {
     if (!h) return `${m} min`
     return m ? `${h} h ${m} min` : `${h} h`
 }
+
+// Employees who do a service: those with it marked, plus those with no services marked (they do everything).
+// Assignments to services that no longer exist or are inactive are ignored (pass only active service ids).
+export function stylistsForService(
+    employees: { id: string; name: string }[],
+    assignments: { employeeId: string; serviceId: string }[],
+    serviceId: string,
+    existingServiceIds: Set<string>,
+) {
+    const marked = new Map<string, Set<string>>()
+    for (const a of assignments) {
+        if (!existingServiceIds.has(a.serviceId)) continue
+        if (!marked.has(a.employeeId)) marked.set(a.employeeId, new Set())
+        marked.get(a.employeeId)!.add(a.serviceId)
+    }
+    return employees.filter((e) => !marked.has(e.id) || marked.get(e.id)!.has(serviceId)).map((e) => e.name)
+}

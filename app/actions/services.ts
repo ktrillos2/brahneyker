@@ -1,7 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { services } from "@/lib/schema"
+import { employeeServices, services } from "@/lib/schema"
 import { asc, eq, sql } from "drizzle-orm"
 import { verifySession } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
@@ -74,7 +74,10 @@ export async function deleteService(id: string) {
     await verifySession()
     try {
         await ensureAgendaSchema()
-        await db.delete(services).where(eq(services.id, id))
+        await db.batch([
+            db.delete(employeeServices).where(eq(employeeServices.serviceId, id)),
+            db.delete(services).where(eq(services.id, id)),
+        ])
         revalidateServiceViews()
         return { success: true }
     } catch (error) {
