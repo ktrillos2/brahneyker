@@ -18,7 +18,7 @@ export function ServicesSection() {
       description: "Hidratación, anticaídas y tratamientos especializados",
     },
     {
-      image: "/images/trabajos/alisados-service.png",
+      image: "/images/trabajos/alisados-service.jpg",
       title: "Alisados Permanentes",
       description: "Cabello liso, sedoso y brillante con tratamientos de última generación",
     },
@@ -41,12 +41,12 @@ export function ServicesSection() {
       description: "Depilación profesional con cera de alta calidad",
     },
     {
-      image: "/images/trabajos/cejas-pestanas-service.png",
+      image: "/images/trabajos/cejas-pestanas-service.jpg",
       title: "Cejas y Pestañas",
       description: "Diseño y perfilado de cejas, tinte de pestañas",
     },
     {
-      image: "/images/trabajos/maquillaje-service.png",
+      image: "/images/trabajos/maquillaje-service.jpg",
       title: "Maquillaje",
       description: "Maquillaje profesional para cualquier ocasión",
     },
@@ -59,7 +59,7 @@ export function ServicesSection() {
       description: "Cuidado completo de manos y pies",
     },
     {
-      image: "/images/trabajos/polygel-service.png",
+      image: "/images/trabajos/polygel-service.jpg",
       title: "Polygel",
       description: "Uñas resistentes y naturales con polygel",
     },
@@ -69,12 +69,12 @@ export function ServicesSection() {
       description: "Esmalte de larga duración con brillo perfecto",
     },
     {
-      image: "/images/trabajos/unas-tradicionales-service.png",
+      image: "/images/trabajos/unas-tradicionales-service.jpg",
       title: "Uñas Tradicionales",
       description: "Manicure clásico con acabados impecables",
     },
     {
-      image: "/images/trabajos/unas-acrilicas-service.png",
+      image: "/images/trabajos/unas-acrilicas-service.jpg",
       title: "Uñas Acrílicas",
       description: "Diseños personalizados con acrílico de alta calidad",
     },
