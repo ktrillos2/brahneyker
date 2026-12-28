@@ -75,12 +75,55 @@ interface Draft {
     deletes: string[]
     saleAdds: { tempId: string; product: PickedProduct; quantity: number }[]
     saleDeletes: string[]
+    // Typed in a box but not confirmed yet with + or ✓
+    typedAdds: Record<string, string>
+    typedUpdates: Record<string, { text: string; from: number }>
+    typedSale: { product: PickedProduct | null; quantity: string }
 }
 
-const emptyDraft = (): Draft => ({ adds: [], updates: {}, deletes: [], saleAdds: [], saleDeletes: [] })
+const noSale = { product: null, quantity: "1" }
+const emptyDraft = (): Draft => ({ adds: [], updates: {}, deletes: [], saleAdds: [], saleDeletes: [], typedAdds: {}, typedUpdates: {}, typedSale: noSale })
 
-const draftSize = (draft: Draft) =>
-    draft.adds.length + Object.keys(draft.updates).length + draft.deletes.length + draft.saleAdds.length + draft.saleDeletes.length
+const without = <T,>(record: Record<string, T>, key: string) => {
+    const { [key]: _removed, ...rest } = record
+    return rest
+}
+
+// The draft with what is still in the boxes confirmed: saving without pressing + must not drop a typed value.
+function withTyped(draft: Draft): Draft {
+    const quantity = Number(draft.typedSale.quantity)
+    const product = draft.typedSale.product
+    return {
+        ...draft,
+        adds: [
+            ...draft.adds,
+            ...Object.entries(draft.typedAdds)
+                .map(([stylist, value]) => ({ tempId: `typed-${stylist}`, stylist, amount: parseAmount(value) }))
+                .filter((add) => add.amount > 0),
+        ],
+        updates: {
+            ...draft.updates,
+            ...Object.fromEntries(
+                Object.entries(draft.typedUpdates)
+                    .filter(([id]) => !draft.deletes.includes(id))
+                    .map(([id, { text, from }]) => ({ id, from, amount: parseAmount(text) }))
+                    .filter(({ amount, from }) => amount > 0 && amount !== from)
+                    .map(({ id, amount }) => [id, amount]),
+            ),
+        },
+        saleAdds: product && Number.isInteger(quantity) && quantity >= 1
+            ? [...draft.saleAdds, { tempId: "typed-sale", product, quantity }]
+            : draft.saleAdds,
+        typedAdds: {},
+        typedUpdates: {},
+        typedSale: noSale,
+    }
+}
+
+function draftSize(draft: Draft) {
+    const d = withTyped(draft)
+    return d.adds.length + Object.keys(d.updates).length + d.deletes.length + d.saleAdds.length + d.saleDeletes.length
+}
 
 const DRAFT_PREFIX = "brahneyker:ingresos-borrador:"
 const draftKey = (date: string) => DRAFT_PREFIX + date
@@ -138,8 +181,7 @@ const toInputValue = (amount: number) => String(amount % 1000 === 0 && amount < 
 
 const iconButton = "h-6 w-6 shrink-0 flex items-center justify-center rounded border text-muted-foreground"
 
-function AmountInput({ stylist, onAdd }: { stylist: string; onAdd: (amount: number) => void }) {
-    const [value, setValue] = useState("")
+function AmountInput({ stylist, value, onChange, onAdd }: { stylist: string; value: string; onChange: (value: string) => void; onAdd: (amount: number) => void }) {
     const amount = parseAmount(value)
 
     return (
@@ -148,14 +190,13 @@ function AmountInput({ stylist, onAdd }: { stylist: string; onAdd: (amount: numb
                 e.preventDefault()
                 if (!amount) return
                 onAdd(amount)
-                setValue("")
             }}
             className="space-y-1"
         >
             <div className="flex gap-1">
                 <Input
                     value={value}
-                    onChange={(e) => setValue(e.target.value)}
+                    onChange={(e) => onChange(e.target.value)}
                     inputMode="numeric"
                     placeholder="0"
                     className="h-8 text-sm"
@@ -180,19 +221,21 @@ interface OperationItemProps {
     editing: boolean
     draftAmount: number | undefined
     deleted: boolean
+    // Text of the box while the value is being corrected; undefined when it is not
+    typed: string | undefined
+    onType: (value: string | undefined) => void
     onUpdate: (amount: number) => void
     onDelete: () => void
     onRestore: () => void
 }
 
-function OperationItem({ op, editing, draftAmount, deleted, onUpdate, onDelete, onRestore }: OperationItemProps) {
-    const [editingValue, setEditingValue] = useState(false)
-    const [value, setValue] = useState("")
+function OperationItem({ op, editing, draftAmount, deleted, typed, onType, onUpdate, onDelete, onRestore }: OperationItemProps) {
+    const value = typed ?? ""
     const amount = parseAmount(value)
     const billed = op.status === "facturada"
     const shown = draftAmount ?? op.amount
 
-    if (editingValue) {
+    if (editing && typed !== undefined) {
         return (
             <li>
                 <form
@@ -200,15 +243,14 @@ function OperationItem({ op, editing, draftAmount, deleted, onUpdate, onDelete, 
                         e.preventDefault()
                         if (!amount) return
                         onUpdate(amount)
-                        setEditingValue(false)
                     }}
                     className="space-y-1"
                 >
                     <div className="flex gap-1">
                         <Input
                             value={value}
-                            onChange={(e) => setValue(e.target.value)}
-                            onKeyDown={(e) => e.key === "Escape" && setEditingValue(false)}
+                            onChange={(e) => onType(e.target.value)}
+                            onKeyDown={(e) => e.key === "Escape" && onType(undefined)}
                             inputMode="numeric"
                             className="h-7 text-sm"
                             autoFocus
@@ -217,7 +259,7 @@ function OperationItem({ op, editing, draftAmount, deleted, onUpdate, onDelete, 
                         <button type="submit" disabled={!amount} className="shrink-0 h-7 w-7 flex items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40" title="Aceptar">
                             <Check className="h-3.5 w-3.5" />
                         </button>
-                        <button type="button" onClick={() => setEditingValue(false)} className="shrink-0 h-7 w-7 flex items-center justify-center rounded-md border" title="Cancelar">
+                        <button type="button" onClick={() => onType(undefined)} className="shrink-0 h-7 w-7 flex items-center justify-center rounded-md border" title="Cancelar">
                             <X className="h-3.5 w-3.5" />
                         </button>
                     </div>
@@ -246,8 +288,7 @@ function OperationItem({ op, editing, draftAmount, deleted, onUpdate, onDelete, 
                     <button
                         type="button"
                         onClick={() => {
-                            setValue(toInputValue(shown))
-                            setEditingValue(true)
+                            onType(toInputValue(shown))
                         }}
                         className={cn(iconButton, "hover:text-primary hover:border-primary")}
                         title="Editar valor"
@@ -274,8 +315,6 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
     const router = useRouter()
     const [editing, setEditing] = useState(false)
     const [draft, setDraft] = useState<Draft>(emptyDraft)
-    const [product, setProduct] = useState<PickedProduct | null>(null)
-    const [quantity, setQuantity] = useState("1")
     const [saving, setSaving] = useState(false)
     const [closing, setClosing] = useState(false)
     // Date the in-memory draft belongs to; null until localStorage has been read for this date.
@@ -327,12 +366,13 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
         }
         setSaving(true)
         try {
+            const final = withTyped(draft)
             const result = await applyDayChanges(date, {
-                adds: draft.adds.map(({ stylist, amount }) => ({ stylist, amount })),
-                updates: Object.entries(draft.updates).map(([id, amount]) => ({ id, amount })),
-                deletes: draft.deletes,
-                saleAdds: draft.saleAdds.map(({ product, quantity }) => ({ productId: product.id, quantity })),
-                saleDeletes: draft.saleDeletes,
+                adds: final.adds.map(({ stylist, amount }) => ({ stylist, amount })),
+                updates: Object.entries(final.updates).map(([id, amount]) => ({ id, amount })),
+                deletes: final.deletes,
+                saleAdds: final.saleAdds.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+                saleDeletes: final.saleDeletes,
             }, reason)
             if (!result.success) {
                 toast.error(result.error)
@@ -370,25 +410,25 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
     }
 
     // Totals include the draft so the table shows how the day will look once saved.
-    const opAmount = (op: Operation) => (draft.deletes.includes(op.id) ? 0 : draft.updates[op.id] ?? op.amount)
+    const pending = withTyped(draft)
+    const { product, quantity } = draft.typedSale
+    const opAmount = (op: Operation) => (pending.deletes.includes(op.id) ? 0 : pending.updates[op.id] ?? op.amount)
     const byStylist = (name: string) => operations.filter((op) => op.stylist === name)
     const addsOf = (name: string) => draft.adds.filter((a) => a.stylist === name)
     const columnTotal = (name: string) =>
-        byStylist(name).reduce((sum, op) => sum + opAmount(op), 0) + addsOf(name).reduce((sum, a) => sum + a.amount, 0)
+        byStylist(name).reduce((sum, op) => sum + opAmount(op), 0) + pending.adds.filter((a) => a.stylist === name).reduce((sum, a) => sum + a.amount, 0)
     const saleTotal = (sale: ProductSale) => (draft.saleDeletes.includes(sale.id) ? 0 : sale.quantity * (sale.productPrice || 0))
     const servicesTotal = columns.reduce((sum, name) => sum + columnTotal(name), 0)
         + operations.filter((op) => !columns.includes(op.stylist)).reduce((sum, op) => sum + opAmount(op), 0)
     const productsTotal = productSales.reduce((sum, sale) => sum + saleTotal(sale), 0)
-        + draft.saleAdds.reduce((sum, s) => sum + s.quantity * s.product.price, 0)
+        + pending.saleAdds.reduce((sum, s) => sum + s.quantity * s.product.price, 0)
     const dayLabel = format(parseISO(date), "EEEE d 'de' MMMM", { locale: es })
 
     const addSale = (e: React.FormEvent) => {
         e.preventDefault()
         const qty = Number(quantity)
         if (!product || !Number.isInteger(qty) || qty < 1) return
-        update((d) => ({ ...d, saleAdds: [...d.saleAdds, { tempId: tempId(), product, quantity: qty }] }))
-        setProduct(null)
-        setQuantity("1")
+        update((d) => ({ ...d, saleAdds: [...d.saleAdds, { tempId: tempId(), product, quantity: qty }], typedSale: noSale }))
     }
 
     return (
@@ -476,11 +516,16 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
                                                 editing={editing}
                                                 draftAmount={draft.updates[op.id]}
                                                 deleted={draft.deletes.includes(op.id)}
+                                                typed={draft.typedUpdates[op.id]?.text}
+                                                onType={(value) => update((d) => ({
+                                                    ...d,
+                                                    typedUpdates: value === undefined ? without(d.typedUpdates, op.id) : { ...d.typedUpdates, [op.id]: { text: value, from: d.updates[op.id] ?? op.amount } },
+                                                }))}
                                                 onUpdate={(amount) => update((d) => {
                                                     const updates = { ...d.updates }
                                                     if (amount === op.amount) delete updates[op.id]
                                                     else updates[op.id] = amount
-                                                    return { ...d, updates }
+                                                    return { ...d, updates, typedUpdates: without(d.typedUpdates, op.id) }
                                                 })}
                                                 onDelete={() => update((d) => {
                                                     const updates = { ...d.updates }
@@ -509,7 +554,13 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
                                     {editing && (
                                         <AmountInput
                                             stylist={name}
-                                            onAdd={(amount) => update((d) => ({ ...d, adds: [...d.adds, { tempId: tempId(), stylist: name, amount }] }))}
+                                            value={draft.typedAdds[name] ?? ""}
+                                            onChange={(value) => update((d) => ({ ...d, typedAdds: { ...d.typedAdds, [name]: value } }))}
+                                            onAdd={(amount) => update((d) => ({
+                                                ...d,
+                                                adds: [...d.adds, { tempId: tempId(), stylist: name, amount }],
+                                                typedAdds: without(d.typedAdds, name),
+                                            }))}
                                         />
                                     )}
                                 </td>
@@ -574,10 +625,13 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
                                 </ul>
                                 {editing && (
                                     <form onSubmit={addSale} className="flex gap-1">
-                                        <ProductPicker value={product} onChange={setProduct} />
+                                        <ProductPicker value={product} onChange={(value) => update((d) => ({ ...d, typedSale: { ...d.typedSale, product: value } }))} />
                                         <Input
                                             value={quantity}
-                                            onChange={(e) => setQuantity(e.target.value)}
+                                            onChange={(e) => {
+                                                const value = e.target.value
+                                                update((d) => ({ ...d, typedSale: { ...d.typedSale, quantity: value } }))
+                                            }}
                                             type="number"
                                             min={1}
                                             className="h-8 w-14 text-sm"

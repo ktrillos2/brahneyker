@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { createEmployee, deleteEmployee, moveEmployee, renameEmployee, setEmployeeServices } from "@/app/actions/employees"
 import { Button } from "@/components/ui/button"
+import { useDraftedState } from "@/hooks/use-draft"
 import { Input } from "@/components/ui/input"
 
 interface Employee {
@@ -27,9 +28,9 @@ interface Assignment {
 
 export function EmployeesManager({ employees, services, assignments }: { employees: Employee[]; services: Service[]; assignments: Assignment[] }) {
     const router = useRouter()
-    const [newName, setNewName] = useState("")
-    const [editingId, setEditingId] = useState<string | null>(null)
-    const [editName, setEditName] = useState("")
+    const [newName, setNewName] = useDraftedState("empleadas:nombre", "")
+    const [editingId, setEditingId] = useDraftedState<string | null>("empleadas:editando", null)
+    const [editName, setEditName] = useDraftedState("empleadas:nombre-nuevo", "")
     const [busy, setBusy] = useState(false)
 
     const run = async (action: () => Promise<{ error?: string; success?: boolean }>, successMessage?: string) => {
@@ -61,8 +62,13 @@ export function EmployeesManager({ employees, services, assignments }: { employe
         if (await run(() => createEmployee(newName), "Empleada agregada")) setNewName("")
     }
 
+    const stopEditing = () => {
+        setEditingId(null)
+        setEditName("")
+    }
+
     const handleRename = async (id: string) => {
-        if (await run(() => renameEmployee(id, editName), "Nombre actualizado")) setEditingId(null)
+        if (await run(() => renameEmployee(id, editName), "Nombre actualizado")) stopEditing()
     }
 
     // Only active services count, same as the bot: a deactivated service never hides an employee.
@@ -153,7 +159,7 @@ export function EmployeesManager({ employees, services, assignments }: { employe
                                 <Button type="submit" size="icon" disabled={busy || !editName.trim()} title="Guardar">
                                     <Check className="h-4 w-4" />
                                 </Button>
-                                <Button type="button" size="icon" variant="outline" onClick={() => setEditingId(null)} title="Cancelar">
+                                <Button type="button" size="icon" variant="outline" onClick={stopEditing} title="Cancelar">
                                     <X className="h-4 w-4" />
                                 </Button>
                             </form>

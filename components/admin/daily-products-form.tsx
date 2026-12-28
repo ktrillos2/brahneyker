@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { addDailyProductSale, deleteDailyProductSale } from "@/app/actions/daily-operations"
 import { Button } from "@/components/ui/button"
+import { useDraftedState } from "@/hooks/use-draft"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -64,8 +65,8 @@ interface DailyProductsFormProps {
 
 export function DailyProductsForm({ date, products, sales, onSelectionChange, selectedIds }: DailyProductsFormProps) {
     const router = useRouter()
-    const [productId, setProductId] = useState<string>("")
-    const [quantity, setQuantity] = useState("1")
+    const [productId, setProductId] = useDraftedState<string>("productos:producto", "")
+    const [quantity, setQuantity] = useDraftedState("productos:cantidad", "1")
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [open, setOpen] = useState(false)
 

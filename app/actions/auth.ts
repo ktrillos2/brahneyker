@@ -14,5 +14,5 @@ export async function loginAction(formData: FormData) {
 
 export async function logoutAction() {
     await logout()
-    redirect("/admin/login")
+    redirect("/admin")
 }

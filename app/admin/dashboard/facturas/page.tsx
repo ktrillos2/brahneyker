@@ -559,6 +559,11 @@ function FacturasContent() {
         type: "general"
       }
 
+      // Clear the form as soon as it is saved: if the refresh below fails, it must not be invoiced twice
+      setCurrentItems([])
+      setCustomerName("")
+      setCustomerPhone("")
+
       // Refresh products to reflect stock changes from backend
       const { products: dbProducts } = await getProducts(1, 1000)
       setProducts(dbProducts)
@@ -568,11 +573,6 @@ function FacturasContent() {
       setInvoices(invoicesData.invoices as Invoice[])
 
       setSelectedInvoice(newInvoice)
-
-      // Clear form
-      setCurrentItems([])
-      setCustomerName("")
-      setCustomerPhone("")
 
       showNotification("Factura generada exitosamente", "success")
 
