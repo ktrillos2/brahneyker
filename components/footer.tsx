@@ -31,7 +31,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-3 text-foreground/70">
                 <Clock className="w-5 h-5 text-primary" />
-                <span>Lun - Sáb: 8am - 7pm</span>
+                <span>Lun - Sáb: 8:30am - 12pm y 2pm - 8pm · Dom y festivos: 9am - 12pm</span>
               </div>
             </div>
           </div>

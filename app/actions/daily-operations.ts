@@ -37,6 +37,7 @@ export async function addDailyOperation(data: {
     amount: number
     date: string
 }, reason?: string) {
+    await verifySession()
     try {
         const newRecord = {
             id: crypto.randomUUID(),
@@ -59,6 +60,7 @@ export async function addDailyOperation(data: {
 }
 
 export async function getDailyOperations(date: string) {
+    await verifySession()
     return await db.select().from(dailyOperations).where(eq(dailyOperations.date, date))
 }
 
@@ -67,6 +69,7 @@ export async function deleteDailyOperation(id: string, reason?: string) {
 }
 
 export async function deleteDailyOperations(ids: string[], reason?: string) {
+    await verifySession()
     if (ids.length === 0) return { success: true }
     try {
         const ops = await db.select().from(dailyOperations).where(inArray(dailyOperations.id, ids))
@@ -87,6 +90,7 @@ export async function updateDailyOperation(id: string, data: {
     description: string
     amount: number
 }, reason?: string) {
+    await verifySession()
     try {
         const op = await db.select().from(dailyOperations).where(eq(dailyOperations.id, id)).get()
         if (!op) return { success: false, error: "El servicio ya no existe" }
@@ -108,6 +112,7 @@ export async function addDailyProductSale(data: {
     quantity: number
     date: string
 }, reason?: string) {
+    await verifySession()
     try {
         const product = await db.select({ name: products.name }).from(products).where(eq(products.id, data.productId)).get()
         await guardClosedDays([data.date], reason,
@@ -126,6 +131,7 @@ export async function addDailyProductSale(data: {
 }
 
 export async function getDailyProductSales(date: string) {
+    await verifySession()
     const sales = await db.select({
         id: dailyProductSales.id,
         date: dailyProductSales.date,
@@ -147,6 +153,7 @@ export async function deleteDailyProductSale(id: string, reason?: string) {
 }
 
 export async function deleteDailyProductSales(ids: string[], reason?: string) {
+    await verifySession()
     if (ids.length === 0) return { success: true }
     try {
         const sales = await saleRows(ids)
@@ -277,6 +284,7 @@ export async function searchProducts(query: string, offset = 0, limit = 20) {
 // Weekly Summary
 
 export async function getWeeklyRecords(startDate: string, endDate: string) {
+    await verifySession()
     const [operations, productSales] = await Promise.all([
         db.select({
             date: dailyOperations.date,
@@ -307,6 +315,7 @@ export async function generateInvoiceFromDaily(
     operationIds: string[],
     productSaleIds: string[]
 ) {
+    await verifySession()
     let serviceInvoiceId = null
     let productInvoiceId = null
 

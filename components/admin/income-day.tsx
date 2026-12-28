@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { format, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
@@ -11,6 +12,7 @@ import { applyDayChanges } from "@/app/actions/daily-operations"
 import { closeDay } from "@/app/actions/closures"
 import { ProductPicker, type PickedProduct } from "./product-picker"
 import { useReasonPrompt } from "./reason-dialog"
+import { DayNotice } from "./day-notice"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -80,7 +82,9 @@ const emptyDraft = (): Draft => ({ adds: [], updates: {}, deletes: [], saleAdds:
 const draftSize = (draft: Draft) =>
     draft.adds.length + Object.keys(draft.updates).length + draft.deletes.length + draft.saleAdds.length + draft.saleDeletes.length
 
-const draftKey = (date: string) => `brahneyker:ingresos-borrador:${date}`
+const DRAFT_PREFIX = "brahneyker:ingresos-borrador:"
+const draftKey = (date: string) => DRAFT_PREFIX + date
+const dayHref = (date: string) => `/admin/dashboard/ingresos?view=dia&date=${date}`
 
 function loadDraft(date: string): Draft | null {
     try {
@@ -97,6 +101,22 @@ function storeDraft(date: string, draft: Draft | null) {
         else localStorage.removeItem(draftKey(date))
     } catch {
         // Storage can be unavailable (private mode); the draft then lives only in memory.
+    }
+}
+
+// Other days with unsaved changes: their draft only shows on its own day, so it would go unnoticed.
+function otherDraftDates(date: string) {
+    try {
+        return Object.keys(localStorage)
+            .filter((key) => key.startsWith(DRAFT_PREFIX))
+            .map((key) => key.slice(DRAFT_PREFIX.length))
+            .filter((day) => {
+                const draft = day !== date && /^\d{4}-\d{2}-\d{2}$/.test(day) ? loadDraft(day) : null
+                return draft !== null && draftSize(draft) > 0
+            })
+            .sort()
+    } catch {
+        return []
     }
 }
 
@@ -260,6 +280,7 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
     const [closing, setClosing] = useState(false)
     // Date the in-memory draft belongs to; null until localStorage has been read for this date.
     const [draftDate, setDraftDate] = useState<string | null>(null)
+    const [pendingDays, setPendingDays] = useState<string[]>([])
     const locked = closure !== null
     const reasonPrompt = useReasonPrompt()
     const changes = draftSize(draft)
@@ -276,6 +297,7 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
             setEditing(false)
         }
         setDraftDate(date)
+        setPendingDays(otherDraftDates(date))
     }, [date])
 
     useEffect(() => {
@@ -372,6 +394,17 @@ export function IncomeDay({ date, columns, operations, productSales, closure, ed
     return (
         <div className="space-y-6">
             {reasonPrompt.dialog}
+
+            <DayNotice date={date} busy={editing} hrefFor={dayHref} />
+
+            {pendingDays.map((day) => (
+                <div key={day} className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-card p-3 text-sm">
+                    <p>
+                        Tienes cambios <strong>sin guardar</strong> del {format(parseISO(day), "EEEE d 'de' MMMM", { locale: es })}.
+                    </p>
+                    <Link href={dayHref(day)} className="shrink-0 font-semibold text-primary hover:underline">Ver y guardar</Link>
+                </div>
+            ))}
 
             {locked && closure && (
                 <div className="flex items-start gap-3 rounded-lg border border-primary/40 bg-primary/10 p-4 text-sm">

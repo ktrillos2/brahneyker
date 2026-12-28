@@ -74,12 +74,14 @@ export async function createProduct(data: any) {
     }
 }
 
+// Saves only the fields sent. The form sends the ones the user changed, so a tab opened long ago does not
+// overwrite the stock or price updated since then with the old values it had on screen.
 export async function updateProduct(id: string, data: any) {
     await verifySession()
 
     try {
         // Check for duplicate barcode (excluding current product)
-        const existingProduct = await db.select()
+        const existingProduct = data.barcode === undefined ? undefined : await db.select()
             .from(products)
             .where(sql`${products.barcode} = ${data.barcode} AND ${products.id} != ${id}`)
             .get()
@@ -88,16 +90,17 @@ export async function updateProduct(id: string, data: any) {
             return { error: "El código de barras ya existe" }
         }
 
-        await db.update(products).set({
-            name: data.name,
-            description: data.description,
-            category: data.category,
-            price: Number(data.price),
-            cost: Number(data.cost),
-            quantity: Number(data.quantity),
-            minStock: Number(data.minStock),
-            barcode: data.barcode,
-        }).where(eq(products.id, id))
+        const changes: Partial<typeof products.$inferInsert> = {}
+        for (const field of ["name", "description", "category", "barcode"] as const) {
+            if (data[field] !== undefined) changes[field] = data[field]
+        }
+        for (const field of ["price", "cost", "quantity", "minStock"] as const) {
+            if (data[field] !== undefined) changes[field] = Number(data[field])
+        }
+
+        if (Object.keys(changes).length > 0) {
+            await db.update(products).set(changes).where(eq(products.id, id))
+        }
         revalidatePath("/admin/dashboard/inventario")
         return { success: true }
     } catch (error) {
@@ -130,6 +133,26 @@ async function ensureInvoiceItemsProductIdNullable() {
         db.run(sql`DROP TABLE invoice_items`),
         db.run(sql`ALTER TABLE __new_invoice_items RENAME TO invoice_items`),
     ])
+}
+
+// Adds or removes units from the current stock (the +/- buttons), whatever the screen was showing.
+export async function adjustProductQuantity(id: string, delta: 1 | -1) {
+    await verifySession()
+    if (delta !== 1 && delta !== -1) return { error: "Cantidad no válida" }
+
+    try {
+        const updated = await db.update(products)
+            // Removing stops at 0
+            .set({ quantity: delta === 1 ? sql`${products.quantity} + 1` : sql`CASE WHEN ${products.quantity} > 0 THEN ${products.quantity} - 1 ELSE ${products.quantity} END` })
+            .where(eq(products.id, id))
+            .returning({ id: products.id })
+        if (!updated.length) return { error: "El producto ya no existe" }
+        revalidatePath("/admin/dashboard/inventario")
+        return { success: true }
+    } catch (error) {
+        console.error("Adjust product quantity error:", error)
+        return { error: "Error al actualizar la cantidad" }
+    }
 }
 
 export async function deleteProduct(id: string) {

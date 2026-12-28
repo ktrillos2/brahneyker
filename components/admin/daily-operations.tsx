@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
@@ -9,6 +9,7 @@ import { Calendar as CalendarIcon, Lock } from "lucide-react"
 import { generateInvoiceFromDaily, deleteDailyOperations, deleteDailyProductSales } from "@/app/actions/daily-operations"
 import { DailyServicesForm } from "./daily-services-form"
 import { DailyProductsForm } from "./daily-products-form"
+import { DayNotice } from "./day-notice"
 import { WeeklySummary, type WeeklyRecords } from "./weekly-summary"
 
 import {
@@ -42,15 +43,20 @@ interface DailyOperationsProps {
 
 export function DailyOperations({ date, operations, productSales, products, weekStart, weeklyRecords, isClosed }: DailyOperationsProps) {
     const router = useRouter()
-    const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date(date + 'T00:00:00'))
+    const selectedDate = new Date(date + 'T00:00:00')
     const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([])
     const [selectedProductSaleIds, setSelectedProductSaleIds] = useState<string[]>([])
     const [isGenerating, setIsGenerating] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [activeTab, setActiveTab] = useState("services")
 
+    // The page can move to another day while open: what was selected belongs to the previous one.
+    useEffect(() => {
+        setSelectedServiceIds([])
+        setSelectedProductSaleIds([])
+    }, [date])
+
     const handleDateSelect = (date: Date | undefined) => {
-        setSelectedDate(date)
         if (date) {
             router.push(`?date=${format(date, 'yyyy-MM-dd')}`)
         }
@@ -123,12 +129,11 @@ export function DailyOperations({ date, operations, productSales, products, week
                             <Button
                                 variant={"outline"}
                                 className={cn(
-                                    "w-[240px] justify-start text-left font-normal",
-                                    !selectedDate && "text-muted-foreground"
+                                    "w-[240px] justify-start text-left font-normal"
                                 )}
                             >
                                 <CalendarIcon className="mr-2 h-4 w-4" />
-                                {selectedDate ? format(selectedDate, "PPP", { locale: es }) : <span>Seleccionar fecha</span>}
+                                {format(selectedDate, "PPP", { locale: es })}
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0" align="end">
@@ -143,6 +148,8 @@ export function DailyOperations({ date, operations, productSales, products, week
                     </Popover>
                 </div>
             </div>
+
+            <DayNotice date={date} busy={totalSelected > 0} hrefFor={(day) => `/admin/dashboard/daily-invoices?date=${day}`} />
 
             {isClosed && (
                 <div className="flex items-center gap-3 rounded-lg border border-primary/40 bg-primary/10 p-4 text-sm">

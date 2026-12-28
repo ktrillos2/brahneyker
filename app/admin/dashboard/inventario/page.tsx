@@ -2,9 +2,9 @@
 
 import type React from "react"
 import { Suspense } from "react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Plus, Search, Edit2, Trash2, X, Package, AlertTriangle, Minus, AlertCircle, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react"
-import { getProducts, createProduct, updateProduct, deleteProduct, getCategories } from "../../../actions/inventory"
+import { getProducts, createProduct, updateProduct, adjustProductQuantity, deleteProduct, getCategories } from "../../../actions/inventory"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 interface Product {
@@ -127,19 +127,41 @@ function InventarioContent() {
     }
   }
 
+  // Coming back to a tab left open: show the current stock and prices
+  const refreshRef = useRef(() => {})
+  refreshRef.current = () => { if (!isModalOpen) fetchProducts() }
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") refreshRef.current() }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => document.removeEventListener("visibilitychange", onVisible)
+  }, [])
+
+  const productToForm = (product: Product) => ({
+    name: product.name,
+    description: product.description,
+    category: product.category,
+    price: product.price.toString(),
+    cost: product.cost.toString(),
+    quantity: product.quantity.toString(),
+    minStock: product.minStock.toString(),
+    barcode: product.barcode,
+  })
+
+  const handleAdjust = async (id: string, delta: 1 | -1) => {
+    try {
+      const result = await adjustProductQuantity(id, delta)
+      if (result?.error) alert(result.error)
+      fetchProducts()
+    } catch (error) {
+      console.error("Error adjusting quantity:", error)
+      alert("No se guardó la cantidad. Intenta de nuevo.")
+    }
+  }
+
   const handleOpenModal = (product?: Product) => {
     if (product) {
       setEditingProduct(product)
-      setFormData({
-        name: product.name,
-        description: product.description,
-        category: product.category,
-        price: product.price.toString(),
-        cost: product.cost.toString(),
-        quantity: product.quantity.toString(),
-        minStock: product.minStock.toString(),
-        barcode: product.barcode,
-      })
+      setFormData(productToForm(product))
     } else {
       setEditingProduct(null)
       setFormData({
@@ -176,7 +198,12 @@ function InventarioContent() {
     try {
       let result
       if (editingProduct) {
-        result = await updateProduct(editingProduct.id, formData)
+        // Only what the user changed, so the rest keeps its current value in the database
+        const original = productToForm(editingProduct)
+        const changes = Object.fromEntries(
+          Object.entries(formData).filter(([field, value]) => value !== original[field as keyof typeof original]),
+        )
+        result = await updateProduct(editingProduct.id, changes)
       } else {
         result = await createProduct(formData)
       }
@@ -190,7 +217,7 @@ function InventarioContent() {
       fetchProducts()
     } catch (error) {
       console.error("Error saving product:", error)
-      alert("Ocurrió un error inesperado al guardar el producto")
+      alert("No se guardó el producto. Lo que escribiste sigue aquí: intenta de nuevo.")
     }
   }
 
@@ -344,11 +371,7 @@ function InventarioContent() {
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={async () => {
-                            const newQuantity = Math.max(0, product.quantity - 1)
-                            await updateProduct(product.id, { ...product, quantity: newQuantity.toString() })
-                            fetchProducts()
-                          }}
+                          onClick={() => handleAdjust(product.id, -1)}
                           className="w-6 h-6 flex items-center justify-center rounded bg-muted hover:bg-muted/80 text-foreground"
                           title="Disminuir"
                         >
@@ -359,10 +382,7 @@ function InventarioContent() {
                           {product.quantity}
                         </div>
                         <button
-                          onClick={async () => {
-                            await updateProduct(product.id, { ...product, quantity: (product.quantity + 1).toString() })
-                            fetchProducts()
-                          }}
+                          onClick={() => handleAdjust(product.id, 1)}
                           className="w-6 h-6 flex items-center justify-center rounded bg-primary/10 hover:bg-primary/20 text-primary"
                           title="Aumentar"
                         >

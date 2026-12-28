@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,6 +21,7 @@ import { getEmployees } from "../../../actions/employees"
 import { getServices } from "../../../actions/services"
 import { durationLabel, feetServiceOf, ZONES, zoneOf, type Zone } from "@/lib/agenda/reglas"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
+import { useToday } from "@/hooks/use-today"
 
 // Stylist names come from the Empleadas section
 export type StylistName = string
@@ -74,7 +75,17 @@ const generateTimeSlots = (startHour: number, endHour: number, intervalMinutes: 
   return slots
 }
 
-const modalTimeSlots = generateTimeSlots(8, 19, 15)
+const modalTimeSlots = generateTimeSlots(8, 20, 15) // the afternoon shift closes at 8:00 p.m.
+
+// Only the visible week is loaded, and refreshed while the tab is in front.
+const REFRESH_MS = 60_000
+const localDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+const weekRange = (start: Date) => {
+  const end = new Date(start)
+  end.setDate(start.getDate() + 6)
+  return { from: localDate(start), to: localDate(end) }
+}
 
 // Every appointment uses the salon's gold; a cancelled one is only dimmed.
 const appointmentStyle = (status: Appointment["status"]) =>
@@ -165,11 +176,16 @@ export default function CitasPage() {
     return main ? main.durationMinutes + (feet?.durationMinutes ?? 0) : undefined
   }
 
+  const range = weekRange(weekStart)
+  const rangeRef = useRef(range)
+  rangeRef.current = range
+
   const fetchAppointments = async () => {
+    const { from, to } = rangeRef.current
     try {
-      const data = await getAppointments()
-      // Map database fields to UI interface if needed, or assume they match
-      setAppointments(data as Appointment[])
+      const data = await getAppointments(from, to)
+      // Ignore an answer for a week the user already left.
+      if (rangeRef.current.from === from) setAppointments(data as Appointment[])
     } catch (error) {
       console.error("Error fetching appointments:", error)
     }
@@ -177,17 +193,15 @@ export default function CitasPage() {
 
   useEffect(() => {
     fetchAppointments()
+  }, [range.from])
 
+  useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        fetchAppointments()
-      }
+      if (document.visibilityState === "visible") fetchAppointments()
     }
-
-    // Polling every 15 seconds to keep the view updated
     const intervalId = setInterval(() => {
-      fetchAppointments()
-    }, 15000)
+      if (document.visibilityState === "visible") fetchAppointments()
+    }, REFRESH_MS)
 
     document.addEventListener("visibilitychange", handleVisibilityChange)
 
@@ -196,6 +210,33 @@ export default function CitasPage() {
       clearInterval(intervalId)
     }
   }, [])
+
+  // The form may pick a day outside the loaded week: load that day's bookings for its checks.
+  const formDateOutside = !!formData.date && (formData.date < range.from || formData.date > range.to)
+  const [formDayAppointments, setFormDayAppointments] = useState<Appointment[]>([])
+  useEffect(() => {
+    if (!showModal || !formDateOutside) return
+    let active = true
+    setFormDayAppointments([])
+    getAppointments(formData.date, formData.date)
+      .then((data) => { if (active) setFormDayAppointments(data as Appointment[]) })
+      .catch((error) => console.error("Error fetching appointments:", error))
+    return () => { active = false }
+  }, [showModal, formDateOutside, formData.date])
+  const formBookings = formDateOutside ? formDayAppointments : appointments
+
+  // Left open overnight: move the "today" mark and, if the current week was on screen, follow to the new one
+  // (not while the form is open).
+  const today = useToday()
+  const lastToday = useRef(today)
+  useEffect(() => {
+    setNow(new Date())
+    if (showModal || lastToday.current === today) return
+    const previous = lastToday.current
+    lastToday.current = today
+    const { from, to } = rangeRef.current
+    if (previous >= from && previous <= to && today > to) goToToday()
+  }, [today, showModal])
 
   const showNotification = (message: string, type: "success" | "error") => {
     setNotification({ message, type })
@@ -292,7 +333,7 @@ export default function CitasPage() {
     }
 
     // Check availability
-    const isOccupied = appointments.some(
+    const isOccupied = formBookings.some(
       (a) =>
         a.status !== "cancelada" &&
         a.date === formData.date &&
@@ -325,22 +366,26 @@ export default function CitasPage() {
       setShowModal(false)
       fetchAppointments()
     } catch (error) {
-      showNotification("Error al guardar la cita", "error")
+      showNotification("No se guardó la cita. Lo que escribiste sigue aquí: intenta de nuevo.", "error")
     }
   }
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
     if (window.confirm("¿Estás seguro de eliminar esta cita?")) {
-      const result = await deleteAppointment(id)
-      if (result.error) {
-        showNotification(result.error, "error")
-        return
+      try {
+        const result = await deleteAppointment(id)
+        if (result.error) {
+          showNotification(result.error, "error")
+          return
+        }
+        showNotification("Cita eliminada", "success")
+        fetchAppointments()
+        setShowModal(false)
+        setEditingAppointment(null)
+      } catch (error) {
+        showNotification("No se eliminó la cita. Intenta de nuevo.", "error")
       }
-      showNotification("Cita eliminada", "success")
-      fetchAppointments()
-      setShowModal(false)
-      setEditingAppointment(null)
     }
   }
 
@@ -593,7 +638,7 @@ export default function CitasPage() {
                       // Actually, we should check if THIS start time + intended duration conflicts. 
                       // But here we're just disabling start times that are INSIDE an existing appointment.
 
-                      const isOccupied = appointments.some((a) => {
+                      const isOccupied = formBookings.some((a) => {
                         // Skip if editing the same appointment
                         if (editingAppointment && a.id === editingAppointment.id) return false
                         if (a.status === "cancelada") return false
