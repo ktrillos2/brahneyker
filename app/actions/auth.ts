@@ -1,39 +1,14 @@
 "use server"
 
-import { db } from "@/lib/db"
-import { users } from "@/lib/schema"
-import { eq } from "drizzle-orm"
-import { compare } from "bcryptjs"
+import { checkCredentials } from "@/lib/login"
 import { createSession, logout } from "@/lib/auth"
 import { redirect } from "next/navigation"
 
 export async function loginAction(formData: FormData) {
-    const username = (formData.get("username") as string).toLowerCase()
-    const password = formData.get("password") as string
+    const result = await checkCredentials(formData.get("username"), formData.get("password"))
+    if ("error" in result) return { error: result.error }
 
-    if (!username || !password) {
-        return { error: "Todos los campos son obligatorios" }
-    }
-
-    try {
-        const user = await db.select().from(users).where(eq(users.username, username)).get()
-
-        if (!user) {
-            return { error: "Usuario no encontrado" }
-        }
-
-        const passwordsMatch = await compare(password, user.password)
-
-        if (!passwordsMatch) {
-            return { error: "Contraseña incorrecta" }
-        }
-
-        await createSession(user.id)
-    } catch (error) {
-        console.error("Login error:", error)
-        return { error: "Error interno del servidor" }
-    }
-
+    await createSession(result.userId)
     redirect("/admin/dashboard/inventario")
 }
 

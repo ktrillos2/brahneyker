@@ -1,6 +1,9 @@
 import { SignJWT, jwtVerify } from "jose"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+
+// How long a session lasts without use. The open panel extends it (see components/admin/session-keeper.tsx).
+const SESSION_SECONDS = 7 * 24 * 60 * 60
 
 const key = new TextEncoder().encode(process.env.JWT_SECRET || "complex-secret-key-change-this")
 
@@ -8,7 +11,7 @@ export async function encrypt(payload: any) {
     return await new SignJWT(payload)
         .setProtectedHeader({ alg: "HS256" })
         .setIssuedAt()
-        .setExpirationTime("24h")
+        .setExpirationTime(`${SESSION_SECONDS}s`)
         .sign(key)
 }
 
@@ -24,7 +27,7 @@ export async function decrypt(input: string): Promise<any> {
 }
 
 export async function createSession(userId: string) {
-    const expires = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const expires = new Date(Date.now() + SESSION_SECONDS * 1000)
     const session = await encrypt({ userId, expires })
 
     const cookieStore = await cookies()
@@ -35,6 +38,7 @@ export async function createSession(userId: string) {
         sameSite: "lax",
         path: "/",
     })
+    return expires.getTime()
 }
 
 export async function getSession() {
@@ -52,6 +56,9 @@ export async function logout() {
 export async function verifySession() {
     const session = await getSession()
     if (!session?.userId) {
+        // A redirect in the middle of a save would take the user to the login page and lose what they typed:
+        // the action fails instead, and the panel asks to log in on top of the page.
+        if ((await headers()).has("next-action")) throw new Error("La sesión se cerró")
         redirect("/admin")
     }
     return { isAuth: true, userId: session.userId }

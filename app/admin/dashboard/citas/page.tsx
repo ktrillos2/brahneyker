@@ -21,6 +21,7 @@ import { getEmployees } from "../../../actions/employees"
 import { getServices } from "../../../actions/services"
 import { durationLabel } from "@/lib/agenda/reglas"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
+import { useToday } from "@/hooks/use-today"
 
 // Stylist names come from the Empleadas section
 export type StylistName = string
@@ -214,6 +215,19 @@ export default function CitasPage() {
   }, [showModal, formDateOutside, formData.date])
   const formBookings = formDateOutside ? formDayAppointments : appointments
 
+  // Left open overnight: move the "today" mark and, if the current week was on screen, follow to the new one
+  // (not while the form is open).
+  const today = useToday()
+  const lastToday = useRef(today)
+  useEffect(() => {
+    setNow(new Date())
+    if (showModal || lastToday.current === today) return
+    const previous = lastToday.current
+    lastToday.current = today
+    const { from, to } = rangeRef.current
+    if (previous >= from && previous <= to && today > to) goToToday()
+  }, [today, showModal])
+
   const showNotification = (message: string, type: "success" | "error") => {
     setNotification({ message, type })
     setTimeout(() => setNotification(null), 3000)
@@ -338,22 +352,26 @@ export default function CitasPage() {
       setShowModal(false)
       fetchAppointments()
     } catch (error) {
-      showNotification("Error al guardar la cita", "error")
+      showNotification("No se guardó la cita. Lo que escribiste sigue aquí: intenta de nuevo.", "error")
     }
   }
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
     if (window.confirm("¿Estás seguro de eliminar esta cita?")) {
-      const result = await deleteAppointment(id)
-      if (result.error) {
-        showNotification(result.error, "error")
-        return
+      try {
+        const result = await deleteAppointment(id)
+        if (result.error) {
+          showNotification(result.error, "error")
+          return
+        }
+        showNotification("Cita eliminada", "success")
+        fetchAppointments()
+        setShowModal(false)
+        setEditingAppointment(null)
+      } catch (error) {
+        showNotification("No se eliminó la cita. Intenta de nuevo.", "error")
       }
-      showNotification("Cita eliminada", "success")
-      fetchAppointments()
-      setShowModal(false)
-      setEditingAppointment(null)
     }
   }
 

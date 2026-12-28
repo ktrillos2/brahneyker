@@ -7,6 +7,7 @@ import { Logo } from "@/components/logo"
 import { Package, FileText, Calendar, LayoutDashboard, LogOut, Menu, Receipt, Users, TableProperties, Scissors, Contact } from "lucide-react"
 import { logoutAction } from "../../app/actions/auth"
 import { Toaster } from "@/components/ui/sonner"
+import { SessionKeeper } from "./session-keeper"
 
 const navItems = [
     { href: "/admin/dashboard", label: "Panel Principal", icon: LayoutDashboard },
@@ -34,6 +35,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     return (
         <div className="min-h-screen bg-background flex">
             <Toaster richColors position="top-center" />
+            <SessionKeeper />
             {/* Mobile Overlay */}
             {sidebarOpen && (
                 <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
