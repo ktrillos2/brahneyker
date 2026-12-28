@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { createService, deleteService, updateService } from "@/app/actions/services"
 import { ALLOWED_DURATIONS, DEFAULT_SERVICE_MINUTES, durationLabel } from "@/lib/agenda/reglas"
 import { Button } from "@/components/ui/button"
+import { useDraftedState } from "@/hooks/use-draft"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 
@@ -36,9 +37,9 @@ function DurationSelect({ value, onChange, disabled, id }: { value: number; onCh
 
 export function ServicesManager({ services }: { services: Service[] }) {
     const router = useRouter()
-    const [newName, setNewName] = useState("")
-    const [newDuration, setNewDuration] = useState(DEFAULT_SERVICE_MINUTES)
-    const [editing, setEditing] = useState<{ id: string; name: string; duration: number } | null>(null)
+    const [newName, setNewName] = useDraftedState("servicios:nombre", "")
+    const [newDuration, setNewDuration] = useDraftedState<number>("servicios:duracion", DEFAULT_SERVICE_MINUTES)
+    const [editing, setEditing] = useDraftedState<{ id: string; name: string; duration: number } | null>("servicios:editando", null)
     const [busy, setBusy] = useState(false)
 
     const run = async (action: () => Promise<{ error?: string; success?: boolean }>, successMessage?: string) => {

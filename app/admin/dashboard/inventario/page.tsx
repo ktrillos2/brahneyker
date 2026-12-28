@@ -5,6 +5,7 @@ import { Suspense } from "react"
 import { useState, useEffect, useRef } from "react"
 import { Plus, Search, Edit2, Trash2, X, Package, AlertTriangle, Minus, AlertCircle, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react"
 import { getProducts, createProduct, updateProduct, adjustProductQuantity, deleteProduct, getCategories } from "../../../actions/inventory"
+import { useFormDraft } from "@/hooks/use-draft"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 interface Product {
@@ -58,6 +59,17 @@ const defaultProducts: Product[] = [
     barcode: "7701234567892",
   },
 ]
+
+const blankForm = {
+  name: "",
+  description: "",
+  category: "SIN CAT.",
+  price: "",
+  cost: "",
+  quantity: "",
+  minStock: "5",
+  barcode: "",
+}
 
 function InventarioContent() {
   const [products, setProducts] = useState<Product[]>([])
@@ -147,6 +159,19 @@ function InventarioContent() {
     barcode: product.barcode,
   })
 
+  // A product being written survives closing the session or the page: the form opens again as it was.
+  const openedForm = editingProduct ? productToForm(editingProduct) : blankForm
+  const unsaved = isModalOpen && Object.entries(formData).some(([field, value]) => value !== openedForm[field as keyof typeof openedForm])
+  useFormDraft<{ editing: Product | null; form: typeof formData }>(
+    "inventario",
+    unsaved ? { editing: editingProduct, form: formData } : null,
+    ({ editing, form }) => {
+      setEditingProduct(editing)
+      setFormData(form)
+      setIsModalOpen(true)
+    },
+  )
+
   const handleAdjust = async (id: string, delta: 1 | -1) => {
     try {
       const result = await adjustProductQuantity(id, delta)
@@ -164,16 +189,7 @@ function InventarioContent() {
       setFormData(productToForm(product))
     } else {
       setEditingProduct(null)
-      setFormData({
-        name: "",
-        description: "",
-        category: "SIN CAT.",
-        price: "",
-        cost: "",
-        quantity: "",
-        minStock: "5",
-        barcode: "",
-      })
+      setFormData(blankForm)
     }
     setIsModalOpen(true)
   }

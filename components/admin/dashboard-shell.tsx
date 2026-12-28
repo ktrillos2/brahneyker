@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import { Logo } from "@/components/logo"
@@ -8,6 +8,8 @@ import { Package, FileText, Calendar, LayoutDashboard, LogOut, Menu, Receipt, Us
 import { logoutAction } from "../../app/actions/auth"
 import { Toaster } from "@/components/ui/sonner"
 import { SessionKeeper } from "./session-keeper"
+import { toast } from "sonner"
+import { sectionsWithDrafts } from "@/lib/drafts"
 
 const navItems = [
     { href: "/admin/dashboard", label: "Panel Principal", icon: LayoutDashboard },
@@ -25,6 +27,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     const router = useRouter()
     const pathname = usePathname()
     const [sidebarOpen, setSidebarOpen] = useState(false)
+
+    // Entering the panel (for example, after the session was closed): point out what was left unsaved
+    useEffect(() => {
+        for (const { href, label } of sectionsWithDrafts()) {
+            if (href.split("?")[0] === window.location.pathname) continue
+            toast.info(`Tienes algo sin guardar en ${label}`, {
+                id: `borrador:${href}`,
+                duration: 15000,
+                action: { label: "Continuar", onClick: () => router.push(href) },
+            })
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     const handleLogout = async () => {
         await logoutAction()

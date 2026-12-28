@@ -13,6 +13,9 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import { clearDraft, readDraft, writeDraft } from "@/lib/drafts"
+
+const draftKey = (change: string) => `motivo:${change}`
 
 // Asks for the mandatory reason before changing a day whose cash register is closed.
 // `ask(change)` resolves with the reason, or null if the person cancels.
@@ -24,13 +27,14 @@ export function useReasonPrompt() {
     const finish = (value: string | null) => {
         resolver.current?.(value)
         resolver.current = null
+        if (change !== null) clearDraft(draftKey(change))
         setChange(null)
     }
 
     const ask = (description: string) =>
         new Promise<string | null>((resolve) => {
             resolver.current = resolve
-            setReason("")
+            setReason(readDraft<string>(draftKey(description)) ?? "")
             setChange(description)
         })
 
@@ -55,7 +59,10 @@ export function useReasonPrompt() {
                 >
                     <Textarea
                         value={reason}
-                        onChange={(e) => setReason(e.target.value)}
+                        onChange={(e) => {
+                            setReason(e.target.value)
+                            if (change !== null) writeDraft(draftKey(change), e.target.value)
+                        }}
                         placeholder="Motivo del cambio (obligatorio)"
                         autoFocus
                         aria-label="Motivo del cambio"

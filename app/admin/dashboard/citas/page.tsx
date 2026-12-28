@@ -22,6 +22,7 @@ import { getServices } from "../../../actions/services"
 import { durationLabel, feetServiceOf, ZONES, zoneOf, type Zone } from "@/lib/agenda/reglas"
 import { usePinchZoom } from "@/hooks/use-pinch-zoom"
 import { useToday } from "@/hooks/use-today"
+import { useFormDraft } from "@/hooks/use-draft"
 
 // Stylist names come from the Empleadas section
 export type StylistName = string
@@ -106,6 +107,28 @@ const timeToMinutes = (time: string) => {
 // Opening hours shown in the agenda (first slot start to last slot end)
 const AGENDA_START = timeToMinutes(timeSlots[0])
 const AGENDA_END = timeToMinutes(timeSlots[timeSlots.length - 1]) + 60
+
+const appointmentToForm = (appointment: Appointment, services: ServiceOption[]) => ({
+  date: appointment.date,
+  time: appointment.time,
+  duration: appointment.duration || 60,
+  details: appointment.details,
+  stylist: appointment.stylist as StylistName,
+  serviceId: appointment.serviceId || "",
+  zone: (zoneOf(appointment.serviceDetail, appointment.serviceType) || "") as Zone | "",
+  feetServiceId: services.find((s) => s.name === feetServiceOf(appointment.serviceDetail))?.id || "",
+  clientName: appointment.clientName || "",
+  clientPhone: appointment.clientPhone || "",
+})
+
+type AppointmentForm = ReturnType<typeof appointmentToForm>
+
+// `opened` is the form as it was when opened, to know what the user changed
+interface AppointmentDraft {
+  editing: Appointment | null
+  form: AppointmentForm
+  opened: AppointmentForm
+}
 
 export default function CitasPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
@@ -243,6 +266,41 @@ export default function CitasPage() {
     setTimeout(() => setNotification(null), 3000)
   }
 
+  // An appointment being written survives closing the session or the page: the form opens again as it was.
+  const [openedForm, setOpenedForm] = useState<AppointmentForm | null>(null)
+  const unsaved = showModal && openedForm !== null && JSON.stringify(formData) !== JSON.stringify(openedForm)
+  useFormDraft<AppointmentDraft>(
+    "citas",
+    unsaved ? { editing: editingAppointment, form: formData, opened: openedForm } : null,
+    ({ editing, form, opened }) => {
+      setEditingAppointment(editing)
+      setFormData(form)
+      setOpenedForm(opened)
+      setShowModal(true)
+      showNotification("Recuperamos la cita que estabas escribiendo", "success")
+      if (!editing) return
+      // The appointment may have changed since: keep its current data and put back only what the user typed.
+      Promise.all([getAppointments(editing.date, editing.date), getServices(true)])
+        .then(([data, currentServices]) => {
+          const current = (data as Appointment[]).find((a) => a.id === editing.id)
+          if (!current) {
+            showNotification("Esta cita cambió de fecha o se eliminó. Revísala antes de guardar.", "error")
+            return
+          }
+          const base = appointmentToForm(current, currentServices)
+          setEditingAppointment(current)
+          setOpenedForm(base)
+          setFormData((typed) => Object.fromEntries(
+            Object.entries(base).map(([field, value]) => {
+              const key = field as keyof AppointmentForm
+              return [key, typed[key] !== opened[key] ? typed[key] : value]
+            }),
+          ) as AppointmentForm)
+        })
+        .catch((error) => console.error("Error refreshing the appointment:", error))
+    },
+  )
+
   // Navigation
   // ... (navigation functions remain same)
 
@@ -282,18 +340,8 @@ export default function CitasPage() {
   ) => {
     if (appointment) {
       setEditingAppointment(appointment)
-      setFormData({
-        date: appointment.date,
-        time: appointment.time,
-        duration: appointment.duration || 60,
-        details: appointment.details,
-        stylist: appointment.stylist as StylistName,
-        serviceId: appointment.serviceId || "",
-        zone: zoneOf(appointment.serviceDetail, appointment.serviceType) || "",
-        feetServiceId: services.find((s) => s.name === feetServiceOf(appointment.serviceDetail))?.id || "",
-        clientName: appointment.clientName || "",
-        clientPhone: appointment.clientPhone || "",
-      })
+      setFormData(appointmentToForm(appointment, services))
+      setOpenedForm(appointmentToForm(appointment, services))
     } else {
       setEditingAppointment(null)
       // Use local date for both scenarios to avoid UTC shifts
@@ -303,7 +351,7 @@ export default function CitasPage() {
       const day = String(targetDate.getDate()).padStart(2, '0')
       const formattedDate = `${year}-${month}-${day}`
 
-      setFormData({
+      const blank: AppointmentForm = {
         date: formattedDate,
         time: time || "",
         duration: 60,
@@ -314,7 +362,9 @@ export default function CitasPage() {
         feetServiceId: "",
         clientName: "",
         clientPhone: "",
-      })
+      }
+      setFormData(blank)
+      setOpenedForm(blank)
     }
     setShowModal(true)
   }
